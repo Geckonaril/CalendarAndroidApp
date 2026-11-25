@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import 'api_config.dart';
+
 class AuthService {
-  static const baseUrl = 'http://127.0.0.1:5080/api/auth';
+  static const baseUrl = '${ApiConfig.baseUrl}/auth';
 
   final FlutterSecureStorage storage = const FlutterSecureStorage();
 
@@ -84,6 +86,8 @@ class AuthService {
       rethrow;
     }
   }
+
+  Future<String?> getToken() => storage.read(key: 'access_token');
 
   Future<void> logout() async {
     await storage.delete(key: 'access_token');

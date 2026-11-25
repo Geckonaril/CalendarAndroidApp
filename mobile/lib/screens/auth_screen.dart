@@ -31,9 +31,10 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void initState() {
-  super.initState();
-  isRegister = widget.isRegister;
-}
+    super.initState();
+    isRegister = widget.isRegister;
+  }
+
   @override
   void dispose() {
     nameController.dispose();
@@ -78,17 +79,17 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void switchScreen() {
-  formKey.currentState?.reset();
+    formKey.currentState?.reset();
 
-  nameController.clear();
-  emailController.clear();
-  passwordController.clear();
+    nameController.clear();
+    emailController.clear();
+    passwordController.clear();
 
-  setState(() {
-    isRegister = !isRegister;
-    hidePassword = true;
-  });
-}
+    setState(() {
+      isRegister = !isRegister;
+      hidePassword = true;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -223,9 +224,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : Text(
-                              isRegister ? 'Hesap Oluştur' : 'Giriş Yap',
-                            ),
+                          : Text(isRegister ? 'Hesap Oluştur' : 'Giriş Yap'),
                     ),
 
                     const SizedBox(height: 12),

@@ -11,7 +11,10 @@ using Takvim.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
+});
 
 var connectionString =
     builder.Configuration.GetConnectionString(
@@ -84,6 +87,13 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+
+    // Swagger arayüzü: http://localhost:5080/swagger
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "Takvim+ API v1");
+        options.DocumentTitle = "Takvim+ API";
+    });
 }
 
 app.UseAuthentication();

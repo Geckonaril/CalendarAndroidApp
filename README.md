@@ -16,8 +16,8 @@ sağlamak hedeflenmektedir.
 
 - Flutter / Dart
 - ASP.NET Core Web API (.NET 10)
-- PostgreSQL (planlanan)
-- Entity Framework Core (planlanan)
+- PostgreSQL
+- Entity Framework Core
 
 ## Klasör Yapısı
 
@@ -79,4 +79,27 @@ GET http://localhost:5080/api/health
 - Kullanıcı çıkış yapma özelliği eklendi.
 - Gerçek Android cihaz üzerinde kayıt, giriş ve rol yetkilendirme işlemleri test edildi.
 
-**Sonraki Hafta:** Etkinlik yönetimi için RESTful Web API CRUD endpoint'lerinin geliştirilmesi, Swagger/OpenAPI üzerinden test edilmesi ve Flutter uygulamasında etkinlik ekleme, listeleme, güncelleme ve silme işlemlerinin uygulanması.
+### Hafta 4 — Etkinlik Yönetimi (CRUD)
+
+- `api/events` altında JWT ile korunan RESTful CRUD uç noktaları geliştirildi:
+
+  | Metot | Uç nokta | Açıklama |
+  |---|---|---|
+  | GET | `/api/events?from=&to=` | Tarih aralığıyla kesişen etkinlikleri listeler |
+  | GET | `/api/events/{id}` | Tek etkinliği getirir |
+  | POST | `/api/events` | Yeni etkinlik oluşturur (`201 Created`) |
+  | PUT | `/api/events/{id}` | Etkinliği günceller |
+  | DELETE | `/api/events/{id}` | Etkinliği siler (`204 No Content`) |
+
+- Her kullanıcı yalnızca kendi takvimlerindeki etkinliklere erişebilir; başka kullanıcıya ait kayıtlar için `404` döner.
+- Takvim belirtilmeden oluşturulan etkinlikler kullanıcının varsayılan "Kişisel" takvimine eklenir (takvim yoksa otomatik oluşturulur).
+- Başlık, uzunluk ve bitiş zamanının başlangıçtan önce olmaması gibi doğrulamalar eklendi; tarihler PostgreSQL'de UTC olarak saklanır.
+- Swagger arayüzü eklendi (`http://localhost:5080/swagger`). "Authorize" düğmesiyle JWT girilerek korumalı uç noktalar test edilebilir. Örnek istekler `api/Takvim.Api.http` dosyasındadır.
+- Flutter tarafında `EventService` ile API'ye bağlanan etkinlik oluşturma, listeleme, güncelleme ve silme işlemleri uygulandı.
+- Etkinlik formu (başlık, tüm gün, başlangıç/bitiş tarih-saat, konum, açıklama) ve form doğrulamaları eklendi.
+- Aylık takvimde etkinlik olan günlerin altında renkli noktalar gösterilir; seçilen gün kartında günün etkinlik özeti yer alır.
+- Gün Detayı ekranında günün etkinlikleri listelenir; dokunarak düzenleme, sola kaydırarak silme (onaylı) yapılabilir.
+- Tarih ve saat seçicileri Türkçe yerelleştirildi (`flutter_localizations`, `intl`).
+- Oturum süresi dolduğunda kullanıcı giriş ekranına yönlendirilir.
+
+**Sonraki Hafta:** Günlük ve haftalık takvim görünümleri, takvim oluşturma ve yönetme, etkinlik kategorileri, renk seçenekleri ve takvimler arasında geçiş.

@@ -1,6 +1,54 @@
-@Takvim.Api_HostAddress = http://localhost:5153
+@host = http://localhost:5080
+# Giriş yanıtındaki "token" değerini buraya yapıştırın.
+@token = BURAYA_TOKEN
 
-GET {{Takvim.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### Sağlık kontrolü
+GET {{host}}/api/health
 
-###
+### Giriş
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "ornek@takvim.com",
+  "password": "OrnekParola123"
+}
+
+### Etkinlikleri listele (tarih aralığıyla)
+GET {{host}}/api/events?from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Tek etkinlik
+GET {{host}}/api/events/1
+Authorization: Bearer {{token}}
+
+### Etkinlik oluştur
+POST {{host}}/api/events
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Proje toplantısı",
+  "description": "Hafta 4 değerlendirmesi",
+  "location": "Kütüphane",
+  "startAtUtc": "2026-11-26T11:00:00Z",
+  "endAtUtc": "2026-11-26T12:00:00Z",
+  "isAllDay": false
+}
+
+### Etkinlik güncelle
+PUT {{host}}/api/events/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Proje toplantısı (güncellendi)",
+  "location": "Toplantı salonu",
+  "startAtUtc": "2026-11-26T12:00:00Z",
+  "endAtUtc": "2026-11-26T13:30:00Z",
+  "isAllDay": false
+}
+
+### Etkinlik sil
+DELETE {{host}}/api/events/1
+Authorization: Bearer {{token}}

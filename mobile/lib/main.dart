@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart';
 
 import 'screens/auth_screen.dart';
 import 'screens/calendar_screen.dart';
@@ -6,6 +8,7 @@ import 'services/auth_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  Intl.defaultLocale = 'tr_TR';
   runApp(const TakvimApp());
 }
 
@@ -19,6 +22,14 @@ class TakvimApp extends StatelessWidget {
     return MaterialApp(
       title: 'Takvim+',
       debugShowCheckedModeBanner: false,
+      // Tarih/saat seçicileri ve Material metinleri Türkçe gösterilir.
+      locale: const Locale('tr', 'TR'),
+      supportedLocales: const [Locale('tr', 'TR')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFFF6F7FC),
