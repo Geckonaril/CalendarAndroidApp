@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Takvim.Api.Data;
 using Takvim.Api.DTOs.Auth;
@@ -32,6 +33,8 @@ public class AuthController : ControllerBase
     /// <summary>
     /// Yeni hesap ve varsayılan takvim oluşturur, JWT döner.
     /// </summary>
+    [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponse>> Register(
         RegisterRequest request)
@@ -58,7 +61,7 @@ public class AuthController : ControllerBase
         {
             Name = name,
             Email = email,
-            Role = "User",
+            LastLoginAtUtc = DateTime.UtcNow,
             Calendars = [CalendarService.CreateDefault()]
         };
 
@@ -85,6 +88,8 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>E-posta ve parolayla giriş yapar, JWT döner.</summary>
+    [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login(
         LoginRequest request)
@@ -117,9 +122,18 @@ public class AuthController : ControllerBase
         {
             user.PasswordHash =
                 _hasher.HashPassword(user, request.Password);
-
-            await _db.SaveChangesAsync();
         }
+
+        // Parola doğrulandıktan sonra söylenir; aksi halde başkaları
+        // hesabın durumunu öğrenebilirdi.
+        if (!user.IsActive)
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                message = SessionEvents.AccountSuspended
+            });
+
+        user.LastLoginAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
 
         return Ok(_tokens.CreateToken(user));
     }
@@ -156,7 +170,7 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>Yalnızca Admin rolündeki kullanıcılar erişebilir.</summary>
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpGet("admin-check")]
     public IActionResult AdminCheck()
     {

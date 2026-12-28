@@ -11,9 +11,19 @@ public class AppUser
 
     public string PasswordHash { get; set; } = string.Empty;
 
-    public string Role { get; set; } = "User";
+    /// <summary><see cref="UserRoles"/> içindeki rollerden biri.</summary>
+    public string Role { get; set; } = UserRoles.User;
+
+    /// <summary>
+    /// Yönetici hesabı askıya aldıysa false. Kullanıcı giriş yapamaz,
+    /// verileri korunur.
+    /// </summary>
+    public bool IsActive { get; set; } = true;
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Son başarılı giriş; bu bilgi eklenmeden öncekilerde boştur.</summary>
+    public DateTime? LastLoginAtUtc { get; set; }
 
     public List<Calendar> Calendars { get; set; } = [];
 }

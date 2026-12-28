@@ -28,9 +28,6 @@ class ReminderStore extends ChangeNotifier {
     required this._settings,
   });
 
-  /// API oturumun düştüğünü bildirdiğinde çağrılır.
-  VoidCallback? onSessionExpired;
-
   int? _userId;
   List<ReminderOccurrence>? _upcoming;
   String? _error;
@@ -109,8 +106,7 @@ class ReminderStore extends ChangeNotifier {
       _upcoming = upcoming;
       _error = null;
     } on SessionExpiredException {
-      onSessionExpired?.call();
-      return;
+      return; // Kullanıcı giriş ekranına yönlendirilir.
     } on ApiException catch (error) {
       // Kurulu bildirimler olduğu gibi kalır; çevrimdışıyken de çalışır.
       _error = error.message;

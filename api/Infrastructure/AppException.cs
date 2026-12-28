@@ -17,6 +17,9 @@ public class AppException : Exception
     public static AppException BadRequest(string message) =>
         new(StatusCodes.Status400BadRequest, message);
 
+    public static AppException Forbidden(string message) =>
+        new(StatusCodes.Status403Forbidden, message);
+
     public static AppException NotFound(string message) =>
         new(StatusCodes.Status404NotFound, message);
 

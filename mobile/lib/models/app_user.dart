@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 /// Oturumu açık kullanıcı.
 @immutable
 class AppUser {
+  static const adminRole = 'Admin';
+  static const userRole = 'User';
+
   final int id;
   final String name;
   final String email;
@@ -12,15 +15,19 @@ class AppUser {
     required this.id,
     required this.name,
     required this.email,
-    this.role = 'User',
+    this.role = userRole,
   });
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
     id: json['userId'] as int,
     name: json['name'] as String,
     email: json['email'] as String,
-    role: json['role'] as String? ?? 'User',
+    role: json['role'] as String? ?? userRole,
   );
+
+  /// Yalnızca yönetim menüsünü göstermek içindir;
+  /// asıl denetimi her istekte API yapar.
+  bool get isAdmin => role == adminRole;
 
   /// Profil simgesindeki harfler: "Serhat Burak" → "SB".
   String get initials {

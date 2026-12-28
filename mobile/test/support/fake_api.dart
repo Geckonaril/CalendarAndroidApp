@@ -41,6 +41,21 @@ class FakeApi {
 
   final List<Map<String, dynamic>> events = [];
 
+  /// Yönetim ekranındaki kullanıcılar; ilki oturumdaki kullanıcıdır.
+  late final List<Map<String, dynamic>> users = [
+    _adminUser(1, 'Deniz Yılmaz', 'deniz@example.test'),
+    _adminUser(2, 'Şule Çelik', 'sule@example.test', eventCount: 7),
+    _adminUser(3, 'Can Demir', 'can@example.test'),
+  ];
+
+  final List<Map<String, dynamic>> announcements = [];
+
+  /// Oturumdaki kullanıcının rolü.
+  String role = 'User';
+
+  /// 401 yanıtındaki açıklama.
+  String sessionMessage = 'Oturum süresi doldu. Lütfen yeniden giriş yapın.';
+
   /// Gelen istekler, sırayla: "PUT /events/3?scope=This".
   final List<http.Request> requests = [];
 
@@ -64,6 +79,33 @@ class FakeApi {
     'isDefault': isDefault,
     'eventCount': 0,
   };
+
+  static Map<String, dynamic> _adminUser(
+    int id,
+    String name,
+    String email, {
+    int eventCount = 0,
+  }) => {
+    'id': id,
+    'name': name,
+    'email': email,
+    'role': 'User',
+    'isActive': true,
+    'createdAtUtc': '2026-12-01T09:00:00Z',
+    'lastLoginAtUtc': null,
+    'calendarCount': 1,
+    'eventCount': eventCount,
+  };
+
+  void addAnnouncement(String title, {String message = 'Ayrıntılar'}) =>
+      announcements.insert(0, {
+        'id': _nextId++,
+        'title': title,
+        'message': message,
+        'createdAtUtc': '2026-12-28T09:00:00Z',
+        'expiresAtUtc': null,
+        'isActive': true,
+      });
 
   /// Bugünden [day] gün sonrası için etkinlik ekler.
   int addEvent(
@@ -156,8 +198,10 @@ class FakeApi {
     if (!isAuthRequest &&
         (isSessionExpired ||
             request.headers['Authorization'] != 'Bearer test-token')) {
-      return _json({'message': 'Yetkisiz'}, 401);
+      return _json({'message': sessionMessage}, 401);
     }
+
+    if (path.startsWith('/admin/')) return _handleAdmin(request, path);
 
     final id = int.tryParse(path.split('/').last);
 
@@ -168,6 +212,7 @@ class FakeApi {
       ('POST', '/calendars') => _createCalendar(request),
       ('PUT', '/calendars/visibility') => _setVisibility(request),
       ('GET', '/categories') => _json(categories),
+      ('GET', '/announcements') => _json(announcements),
       ('GET', '/events') => _listEvents(request.url.queryParameters),
       ('GET', '/events/search') => _search(request.url),
       ('GET', '/reminders') => _listReminders(request.url.queryParameters),
@@ -184,17 +229,90 @@ class FakeApi {
     };
   }
 
-  static const _user = {
+  Map<String, dynamic> get _user => {
     'userId': 1,
     'name': 'Deniz Yılmaz',
     'email': 'deniz@example.test',
-    'role': 'User',
+    'role': role,
   };
 
   http.Response _login(http.Request request) =>
       bodyOf(request)['password'] == 'yanlis-parola'
       ? _json({'message': 'E-posta veya parola hatalı.'}, 401)
       : _json({..._user, 'token': 'test-token'});
+
+  http.Response _handleAdmin(http.Request request, String path) {
+    if (role != 'Admin') {
+      return _json({
+        'message': 'Bu işlem için yönetici yetkisi gerekiyor.',
+      }, 403);
+    }
+
+    final parts = path.split('/').skip(2).toList();
+    final id = parts.length > 1 ? int.parse(parts[1]) : null;
+
+    return switch ((request.method, parts)) {
+      ('GET', ['stats']) => _json({
+        'userCount': users.length,
+        'adminCount': users.where((u) => u['role'] == 'Admin').length,
+        'suspendedCount': users.where((u) => !(u['isActive'] as bool)).length,
+        'newUserCount': 0,
+        'calendarCount': calendars.length,
+        'eventCount': events.length,
+        'systemCategoryCount': categories.length,
+        'activeAnnouncementCount': announcements.length,
+      }),
+      ('GET', ['users']) => _listUsers(request.url.queryParameters),
+      ('PUT', ['users', _, _]) => _json(
+        users.firstWhere((u) => u['id'] == id)..addAll(bodyOf(request)),
+      ),
+      ('DELETE', ['users', _]) => _remove(users, id!),
+      ('GET', ['categories']) => _json(categories),
+      ('POST', ['categories']) => _add(categories, {
+        ...bodyOf(request),
+        'isSystem': true,
+        'eventCount': 0,
+      }),
+      ('DELETE', ['categories', _]) => _remove(categories, id!),
+      ('GET', ['announcements']) => _json(announcements),
+      ('POST', ['announcements']) => _add(announcements, {
+        ...bodyOf(request),
+        'createdAtUtc': '2026-12-29T09:00:00Z',
+        'isActive': true,
+      }),
+      ('DELETE', ['announcements', _]) => _remove(announcements, id!),
+      _ => _json({'message': 'Bulunamadı: $path'}, 404),
+    };
+  }
+
+  http.Response _listUsers(Map<String, String> query) {
+    final text = (query['q'] ?? '').toLowerCase();
+
+    final matches = users
+        .where(
+          (u) =>
+              '${u['name']} ${u['email']}'.toLowerCase().contains(text) &&
+              (query['role'] == null || u['role'] == query['role']) &&
+              (query['isActive'] == null ||
+                  '${u['isActive']}' == query['isActive']),
+        )
+        .toList();
+
+    return _json({'items': matches, 'total': matches.length});
+  }
+
+  http.Response _add(
+    List<Map<String, dynamic>> list,
+    Map<String, dynamic> item,
+  ) {
+    list.add({...item, 'id': _nextId++});
+    return _json(list.last, 201);
+  }
+
+  static http.Response _remove(List<Map<String, dynamic>> list, int id) {
+    list.removeWhere((item) => item['id'] == id);
+    return http.Response('', 204);
+  }
 
   http.Response _createCalendar(http.Request request) {
     final body = bodyOf(request);

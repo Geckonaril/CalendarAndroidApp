@@ -17,10 +17,12 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// Token geçersiz veya süresi dolmuş.
+/// Oturum artık geçerli değil: süresi dolmuş, hesap silinmiş
+/// veya askıya alınmış.
 class SessionExpiredException extends ApiException {
-  const SessionExpiredException()
-    : super('Oturum süresi doldu. Lütfen yeniden giriş yap.');
+  const SessionExpiredException([
+    super.message = 'Oturum süresi doldu. Lütfen yeniden giriş yap.',
+  ]);
 }
 
 /// Sunucuya ulaşılamıyor.
@@ -41,6 +43,14 @@ String errorText(Object error) =>
 class ApiClient {
   final SessionStore _session;
   final http.Client _client;
+
+  /// Oturum geçersiz olduğunda, hata fırlatılmadan önce sunucunun
+  /// açıklamasıyla çağrılır.
+  void Function(String message)? onSessionExpired;
+
+  /// İstek yetki yetersizliğinden reddedildi; kullanıcının rolü
+  /// değişmiş olabilir.
+  void Function()? onForbidden;
 
   ApiClient({required this._session, http.Client? client})
     : _client = client ?? http.Client();
@@ -84,7 +94,7 @@ class ApiClient {
 
     if (authorized) {
       final token = await _session.readToken();
-      if (token == null) throw const SessionExpiredException();
+      if (token == null) _expireSession(null);
       request.headers['Authorization'] = 'Bearer $token';
     }
 
@@ -106,17 +116,27 @@ class ApiClient {
       throw const ConnectionException();
     }
 
-    if (authorized && response.statusCode == 401) {
-      throw const SessionExpiredException();
-    }
-
     final decoded = _tryDecode(response);
+
+    if (authorized && response.statusCode == 401) {
+      _expireSession(_messageOf(decoded));
+    }
+    if (authorized && response.statusCode == 403) onForbidden?.call();
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(_errorMessage(decoded, response.statusCode));
     }
 
     return decoded;
+  }
+
+  Never _expireSession(String? message) {
+    final error = message == null
+        ? const SessionExpiredException()
+        : SessionExpiredException(message);
+
+    onSessionExpired?.call(error.message);
+    throw error;
   }
 
   static dynamic _tryDecode(http.Response response) {
@@ -129,16 +149,16 @@ class ApiClient {
     }
   }
 
-  static String _errorMessage(dynamic body, int status) {
-    if (body is Map) {
-      final message = body['message'];
-      if (message is String && message.isNotEmpty) return message;
-    }
+  static String? _messageOf(dynamic body) => switch (body) {
+    {'message': final String message} when message.isNotEmpty => message,
+    _ => null,
+  };
 
-    return switch (status) {
-      403 => 'Bu işlem için yetkin yok.',
-      404 => 'Kayıt bulunamadı.',
-      _ => 'İşlem gerçekleştirilemedi ($status).',
-    };
-  }
+  static String _errorMessage(dynamic body, int status) =>
+      _messageOf(body) ??
+      switch (status) {
+        403 => 'Bu işlem için yetkin yok.',
+        404 => 'Kayıt bulunamadı.',
+        _ => 'İşlem gerçekleştirilemedi ($status).',
+      };
 }

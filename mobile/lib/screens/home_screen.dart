@@ -13,6 +13,7 @@ import '../utils/dates.dart';
 import '../views/agenda_view.dart';
 import '../views/month_view.dart';
 import '../views/time_grid_view.dart';
+import '../widgets/announcement_banner.dart';
 import '../widgets/calendar_drawer.dart';
 import '../widgets/common.dart';
 import '../widgets/event_actions.dart';
@@ -102,6 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _store
       ..refreshCatalog()
       ..refresh();
+    AppScope.of(context).announcements.load();
   }
 
   @override
@@ -214,6 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onToday: _goToToday,
                   ),
                   _StatusStrip(store: _store),
+                  const AnnouncementBanner(),
                   AnimatedSize(
                     duration: const Duration(milliseconds: 240),
                     curve: Curves.easeOutCubic,

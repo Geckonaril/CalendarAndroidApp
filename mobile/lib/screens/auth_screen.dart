@@ -48,7 +48,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    FocusScope.of(context).unfocus();
+    hideKeyboard();
     setState(() {
       _isBusy = true;
       _error = null;

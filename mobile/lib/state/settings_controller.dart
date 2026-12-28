@@ -17,6 +17,7 @@ class SettingsController extends ChangeNotifier {
   static const _notificationsKey = 'notifications_enabled';
   static const _askedNotificationsKey = 'notifications_asked';
   static const _reminderKey = 'default_reminder';
+  static const _announcementsKey = 'dismissed_announcements';
   static const _allDayReminderKey = 'default_all_day_reminder';
 
   /// "Hatırlatıcı yok" seçimi, hiç seçim yapılmamış olmasından ayrılır.
@@ -92,6 +93,15 @@ class SettingsController extends ChangeNotifier {
     isAllDay ? _allDayReminderKey : _reminderKey,
     minutes ?? _noReminder,
   );
+
+  /// Kullanıcının kapattığı duyuruların kimlikleri.
+  Set<int> get dismissedAnnouncements => {
+    for (final id in _prefs.getStringList(_announcementsKey) ?? const [])
+      ?int.tryParse(id),
+  };
+
+  set dismissedAnnouncements(Set<int> value) =>
+      _prefs.setStringList(_announcementsKey, [for (final id in value) '$id']);
 
   CalendarViewType? _view(String key) {
     final name = _prefs.getString(key);

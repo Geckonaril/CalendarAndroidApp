@@ -331,7 +331,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
   });
 
   Future<void> _pickRecurrence() async {
-    FocusScope.of(context).unfocus();
+    hideKeyboard();
 
     final result = await showRecurrencePicker(
       context,
@@ -366,7 +366,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
   // Takvim ve kategori
 
   Future<void> _pickCalendar() async {
-    FocusScope.of(context).unfocus();
+    hideKeyboard();
 
     final selected = await showModalBottomSheet<int>(
       context: context,
@@ -393,7 +393,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
       return;
     }
 
-    FocusScope.of(context).unfocus();
+    hideKeyboard();
 
     final original = widget.isNew ? null : widget.event;
     final event = _buildEvent();
@@ -660,7 +660,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
   // Hatırlatıcılar
 
   Future<void> _addReminder() async {
-    FocusScope.of(context).unfocus();
+    hideKeyboard();
 
     final minutes = await showReminderPicker(
       context,

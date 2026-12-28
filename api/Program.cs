@@ -2,6 +2,7 @@
 using System.Net.Sockets;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -60,6 +61,10 @@ builder.Services.AddScoped<CalendarService>();
 builder.Services.AddScoped<EventService>();
 builder.Services.AddScoped<EventSearchService>();
 builder.Services.AddScoped<ReminderService>();
+builder.Services.AddScoped<AdminUserService>();
+builder.Services.AddScoped<AnnouncementService>();
+builder.Services.AddScoped<SessionEvents>();
+builder.Services.AddAuthRateLimit(builder.Configuration);
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException(
@@ -81,6 +86,9 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        // Her istekte hesabın güncel durumu ve rolü denetlenir.
+        options.EventsType = typeof(SessionEvents);
+
         options.TokenValidationParameters =
             new TokenValidationParameters
             {
@@ -106,7 +114,12 @@ builder.Services
             };
     });
 
-builder.Services.AddAuthorization();
+// Özellikle [AllowAnonymous] denmeyen her uç nokta giriş ister;
+// unutulan bir öznitelik erişimi açık bırakmaz.
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build());
 
 var app = builder.Build();
 
@@ -120,9 +133,10 @@ if (app.Environment.IsDevelopment())
     {
         await using var scope = app.Services.CreateAsyncScope();
 
-        await scope.ServiceProvider
-            .GetRequiredService<AppDbContext>()
-            .Database.MigrateAsync();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        await db.Database.MigrateAsync();
+        await AdminBootstrap.RunAsync(db, app.Configuration, app.Logger);
     }
     catch (Exception error)
         when (error.GetBaseException() is NpgsqlException or SocketException)
@@ -137,7 +151,7 @@ if (app.Environment.IsDevelopment())
         return;
     }
 
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 
     // Swagger arayüzü: http://localhost:5080/swagger
     app.UseSwaggerUI(options =>
@@ -147,6 +161,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

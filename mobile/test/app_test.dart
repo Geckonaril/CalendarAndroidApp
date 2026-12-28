@@ -61,7 +61,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Giriş Yap'), findsOneWidget);
-      expect(find.textContaining('Oturum süren doldu'), findsOneWidget);
+      expect(find.textContaining('Oturum süresi doldu'), findsOneWidget);
     });
 
     testWidgets('açılışta API yoksa yeniden denenebilir', (tester) async {

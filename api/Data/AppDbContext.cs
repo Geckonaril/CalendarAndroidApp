@@ -16,10 +16,23 @@ public class AppDbContext : DbContext
     public DbSet<CalendarEvent> Events => Set<CalendarEvent>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Reminder> Reminders => Set<Reminder>();
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+
+    /// <summary>
+    /// PostgreSQL'in translate işlevi: metindeki harfleri karşılıklarıyla
+    /// değiştirir. Yalnızca sorgu içinde kullanılabilir.
+    /// </summary>
+    public static string Translate(string text, string from, string to) =>
+        throw new NotSupportedException();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder
+            .HasDbFunction(() => Translate(default!, default!, default!))
+            .HasName("translate")
+            .IsBuiltIn();
 
         // USERS
         modelBuilder.Entity<AppUser>(entity =>
@@ -41,6 +54,20 @@ public class AppDbContext : DbContext
 
             entity.Property(x => x.Role)
                 .HasMaxLength(20)
+                .IsRequired();
+        });
+
+        // ANNOUNCEMENTS
+        modelBuilder.Entity<Announcement>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Title)
+                .HasMaxLength(120)
+                .IsRequired();
+
+            entity.Property(x => x.Message)
+                .HasMaxLength(1000)
                 .IsRequired();
         });
 

@@ -4,6 +4,10 @@ import '../services/api_client.dart';
 import '../theme/app_colors.dart';
 import '../theme/event_colors.dart';
 
+/// Klavyeyi kapatır ve alanın odağını bırakır; açılan sayfa veya
+/// pencere kapanınca klavye kendiliğinden geri gelmez.
+void hideKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
 /// Ekranın altında kısa bir bilgi mesajı gösterir.
 void showMessage(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
@@ -184,6 +188,21 @@ class EmptyState extends StatelessWidget {
         if (action != null) ...[const SizedBox(height: 10), action!],
       ],
     ),
+  );
+}
+
+/// Liste yüklenemediğinde neden ve yeniden deneme düğmesi.
+class LoadError extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const LoadError({super.key, required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => EmptyState(
+    icon: Icons.cloud_off_rounded,
+    title: message,
+    action: TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
   );
 }
 

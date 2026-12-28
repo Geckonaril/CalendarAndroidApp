@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Takvim.Api.Infrastructure;
+using Takvim.Api.Models;
 
 namespace Takvim.Api.DTOs.Categories;
 
@@ -18,4 +19,11 @@ public class CategoryRequest
     [RegularExpression("^[a-z0-9_]{1,40}$",
         ErrorMessage = "Kategori simgesi geçersiz.")]
     public string IconKey { get; set; } = "label";
+
+    public void ApplyTo(Category category)
+    {
+        category.Name = Name.Trim();
+        category.ColorHex = ColorHex.ToUpperInvariant();
+        category.IconKey = IconKey;
+    }
 }

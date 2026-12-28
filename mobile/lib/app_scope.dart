@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import 'models/app_user.dart';
+import 'services/admin_service.dart';
+import 'state/announcement_store.dart';
 import 'state/calendar_store.dart';
 import 'state/reminder_store.dart';
 import 'state/settings_controller.dart';
@@ -13,6 +15,8 @@ class AppScope extends InheritedWidget {
   final SettingsController settings;
   final CalendarStore store;
   final ReminderStore reminders;
+  final AnnouncementStore announcements;
+  final AdminService admin;
   final AppUser? user;
   final Future<void> Function() logout;
 
@@ -21,6 +25,8 @@ class AppScope extends InheritedWidget {
     required this.settings,
     required this.store,
     required this.reminders,
+    required this.announcements,
+    required this.admin,
     required this.user,
     required this.logout,
     required super.child,
