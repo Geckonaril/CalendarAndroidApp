@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../app_scope.dart';
 import '../models/calendar_event.dart';
+import '../models/event_reminder.dart';
 import '../theme/app_colors.dart';
 import '../theme/category_icons.dart';
 import '../theme/event_colors.dart';
+import 'common.dart';
 import 'event_actions.dart';
 
 /// Etkinliğin ayrıntılarını alttan açılan sayfada gösterir.
@@ -72,6 +75,8 @@ class _EventDetailsSheet extends StatelessWidget {
                 icon: Icons.repeat_rounded,
                 title: rule.describe(event.start),
               ),
+            for (final reminder in event.reminders)
+              _ReminderRow(reminder: reminder, isAllDay: event.isAllDay),
             if (event.location case final location?)
               _DetailRow(icon: Icons.place_outlined, title: location),
             if (event.categoryName case final category?)
@@ -127,24 +132,76 @@ class _EventDetailsSheet extends StatelessWidget {
   }
 }
 
+/// Hatırlatıcı; sağdaki düğmeyle açılıp kapatılır.
+class _ReminderRow extends StatefulWidget {
+  final EventReminder reminder;
+  final bool isAllDay;
+
+  const _ReminderRow({required this.reminder, required this.isAllDay});
+
+  @override
+  State<_ReminderRow> createState() => _ReminderRowState();
+}
+
+class _ReminderRowState extends State<_ReminderRow> {
+  late bool _isEnabled = widget.reminder.isEnabled;
+
+  Future<void> _toggle() async {
+    final store = AppScope.of(context).store;
+    final value = !_isEnabled;
+
+    setState(() => _isEnabled = value);
+
+    final isSaved = await runWithErrorMessage(
+      context,
+      () => store.setReminderEnabled(widget.reminder, value),
+    );
+    if (!isSaved && mounted) setState(() => _isEnabled = !value);
+  }
+
+  @override
+  Widget build(BuildContext context) => _DetailRow(
+    icon: _isEnabled
+        ? Icons.notifications_none_rounded
+        : Icons.notifications_off_outlined,
+    title: ReminderTimes.label(
+      widget.reminder.minutesBefore,
+      isAllDay: widget.isAllDay,
+    ),
+    trailing: TextButton(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(56, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: _toggle,
+      child: Text(_isEnabled ? 'Kapat' : 'Aç'),
+    ),
+  );
+}
+
 class _DetailRow extends StatelessWidget {
   final IconData icon;
   final Color? iconColor;
   final String title;
   final String? subtitle;
+  final Widget? trailing;
 
   const _DetailRow({
     required this.icon,
     this.iconColor,
     required this.title,
     this.subtitle,
+    this.trailing,
   });
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
+    // Düğmeli satır, düğmenin dokunma alanı kadar yüksektir.
+    padding: EdgeInsets.symmetric(vertical: trailing == null ? 8 : 0),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: trailing == null
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
       children: [
         Padding(
           padding: const EdgeInsets.only(right: 12, top: 1),
@@ -172,6 +229,7 @@ class _DetailRow extends StatelessWidget {
             ],
           ),
         ),
+        ?trailing,
       ],
     ),
   );

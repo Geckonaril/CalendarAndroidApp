@@ -6,10 +6,14 @@ plugins {
 
 android {
     namespace = "com.example.takvim_mobile"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications Android 17 (API 37) ile derlenmeyi ister.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications eski Android sürümlerinde de
+        // java.time kullanabilmek için bunu gerektirir.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -42,6 +46,10 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
 flutter {

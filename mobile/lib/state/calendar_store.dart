@@ -5,11 +5,14 @@ import 'package:flutter/foundation.dart';
 import '../data/turkish_holidays.dart';
 import '../models/calendar_event.dart';
 import '../models/event_category.dart';
+import '../models/event_query.dart';
+import '../models/event_reminder.dart';
 import '../models/user_calendar.dart';
 import '../services/api_client.dart';
 import '../services/calendar_service.dart';
 import '../services/category_service.dart';
 import '../services/event_service.dart';
+import '../services/reminder_service.dart';
 import '../utils/dates.dart';
 
 /// Ekrandan kaldırılmış ama API'ye henüz bildirilmemiş silme işlemi.
@@ -41,14 +44,17 @@ class CalendarStore extends ChangeNotifier {
   final EventService _eventService;
   final CalendarService _calendarService;
   final CategoryService _categoryService;
+  final ReminderService _reminderService;
 
   CalendarStore({
     required EventService events,
     required CalendarService calendars,
     required CategoryService categories,
+    required ReminderService reminders,
   }) : _eventService = events,
        _calendarService = calendars,
-       _categoryService = categories;
+       _categoryService = categories,
+       _reminderService = reminders;
 
   /// Tek istekte istenen en fazla ay sayısı (API sınırı 366 gün).
   static const _maxMonthsPerRequest = 12;
@@ -70,6 +76,7 @@ class CalendarStore extends ChangeNotifier {
   /// Her yenilemede artar; eski isteklerin yanıtları yok sayılır.
   int _epoch = 0;
 
+  int _eventsVersion = 0;
   bool _showHolidays = true;
   bool _catalogLoaded = false;
   String? _error;
@@ -80,6 +87,10 @@ class CalendarStore extends ChangeNotifier {
   List<UserCalendar> get calendars => _calendars;
 
   List<EventCategory> get categories => _categories;
+
+  /// API'deki etkinlikler her değiştiğinde veya yeniden okunduğunda artar.
+  /// Kendi listesini tutan ekranlar ve bildirimler buna göre yenilenir.
+  int get eventsVersion => _eventsVersion;
 
   /// Takvim ve kategori listeleri en az bir kez yüklendi mi?
   bool get isCatalogLoaded => _catalogLoaded;
@@ -140,8 +151,12 @@ class CalendarStore extends ChangeNotifier {
     ];
   }
 
+  /// Ekrandan kaldırılmış, silinmesi henüz kesinleşmemiş etkinlik mi?
+  bool isBeingDeleted(CalendarEvent event) =>
+      _pendingDeletes.any((pending) => pending.covers(event));
+
   bool _isShown(CalendarEvent event) {
-    if (_pendingDeletes.any((pending) => pending.covers(event))) return false;
+    if (isBeingDeleted(event)) return false;
 
     for (final calendar in _calendars) {
       if (calendar.id == event.calendarId) return calendar.isVisible;
@@ -182,6 +197,9 @@ class CalendarStore extends ChangeNotifier {
 
     // Bu sırada başka bir aya geçildiyse eksikler tamamlanır.
     await _loadMissing();
+
+    _eventsVersion++;
+    _changed();
   }
 
   Future<void> _loadCatalog() => _guardLoading(() async {
@@ -297,15 +315,55 @@ class CalendarStore extends ChangeNotifier {
   // ---------------------------------------------------------------
   // Etkinlik işlemleri
 
+  /// Ay önbelleğinden bağımsız arama: kullanıcının tüm etkinliklerine
+  /// bakar, gizli takvimler de dahildir.
+  Future<EventPage> searchEvents(
+    EventQuery query, {
+    int page = 1,
+    int pageSize = 30,
+  }) =>
+      _guard(() => _eventService.search(query, page: page, pageSize: pageSize));
+
+  Future<CalendarEvent> findEvent(int id, {String? occurrenceDate}) =>
+      _guard(() => _eventService.get(id, occurrenceDate: occurrenceDate));
+
+  /// [start]–[end] arasında saati çakışan diğer etkinlikler.
+  /// Tüm gün etkinlikleri ve [exceptId] etkinliğin kendisi sayılmaz.
+  Future<List<CalendarEvent>> findConflicts(
+    DateTime start,
+    DateTime end, {
+    int? exceptId,
+  }) => _guard(() async {
+    final events = await _eventService.list(start, end);
+
+    return [
+      for (final event in events)
+        if (!event.belongsToAllDayRow &&
+            event.id != exceptId &&
+            event.end.isAfter(start) &&
+            !isBeingDeleted(event))
+          event,
+    ];
+  });
+
+  /// Hatırlatıcıyı açar veya kapatır; seride tüm tekrarlar için geçerlidir.
+  Future<void> setReminderEnabled(EventReminder reminder, bool isEnabled) =>
+      _guard(() async {
+        await _reminderService.setEnabled(reminder, isEnabled);
+        unawaited(refresh());
+      });
+
   /// Etkinliği kaydeder ve API'nin döndürdüğü son hâlini verir.
+  /// [reminders] verilmezse hatırlatıcılar değişmez.
   Future<CalendarEvent> saveEvent(
     CalendarEvent event, {
     CalendarEvent? original,
     EventScope scope = EventScope.all,
+    List<int>? reminders,
   }) => _guard(() async {
     final saved = event.id == null
-        ? await _eventService.create(event)
-        : await _eventService.update(event, scope);
+        ? await _eventService.create(event, reminders: reminders)
+        : await _eventService.update(event, scope, reminders: reminders);
 
     // Tek seferlik etkinlik beklemeden gösterilir;
     // serilerin tekrarlarını API hesaplar.
@@ -434,6 +492,7 @@ class CalendarStore extends ChangeNotifier {
     for (final month in _months.values) {
       month.removeWhere((event) => event.calendarId == calendar.id);
     }
+    _eventsVersion++;
     _changed();
   });
 

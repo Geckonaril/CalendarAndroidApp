@@ -43,4 +43,11 @@ public class EventRequest
 
     /// <summary>Boşsa etkinlik tekrarlanmaz.</summary>
     public RecurrenceDto? Recurrence { get; set; }
+
+    /// <summary>
+    /// Hatırlatıcılar: başlangıçtan kaç dakika önce (en fazla 5 adet).
+    /// Boş liste hepsini kaldırır. Alan hiç gönderilmezse güncellemede
+    /// mevcut hatırlatıcılar korunur.
+    /// </summary>
+    public List<int>? Reminders { get; set; }
 }

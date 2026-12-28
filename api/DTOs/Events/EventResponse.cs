@@ -1,3 +1,5 @@
+using Takvim.Api.DTOs.Reminders;
+
 namespace Takvim.Api.DTOs.Events;
 
 /// <summary>
@@ -22,5 +24,6 @@ public record EventResponse(
     string? CategoryColorHex,
     string? CategoryIconKey,
     RecurrenceDto? Recurrence,
-    DateOnly? OccurrenceDate
+    DateOnly? OccurrenceDate,
+    List<ReminderResponse> Reminders
 );

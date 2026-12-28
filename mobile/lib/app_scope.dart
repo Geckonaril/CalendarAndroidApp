@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'models/app_user.dart';
 import 'state/calendar_store.dart';
+import 'state/reminder_store.dart';
 import 'state/settings_controller.dart';
 
 /// Ortak nesneleri tüm ekranlara ulaştırır: `AppScope.of(context).store`.
@@ -11,6 +12,7 @@ import 'state/settings_controller.dart';
 class AppScope extends InheritedWidget {
   final SettingsController settings;
   final CalendarStore store;
+  final ReminderStore reminders;
   final AppUser? user;
   final Future<void> Function() logout;
 
@@ -18,6 +20,7 @@ class AppScope extends InheritedWidget {
     super.key,
     required this.settings,
     required this.store,
+    required this.reminders,
     required this.user,
     required this.logout,
     required super.child,

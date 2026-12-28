@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../utils/dates.dart';
 
-/// Üst çubuk: menü, gösterilen ay ve "bugün" düğmesi.
+/// Üst çubuk: menü, gösterilen ay, arama ve "bugün" düğmesi.
 class HomeAppBar extends StatelessWidget {
   final DateTime month;
 
@@ -11,6 +11,7 @@ class HomeAppBar extends StatelessWidget {
   final bool isExpanded;
 
   final VoidCallback onTitleTap;
+  final VoidCallback onSearch;
   final VoidCallback onToday;
 
   const HomeAppBar({
@@ -18,6 +19,7 @@ class HomeAppBar extends StatelessWidget {
     required this.month,
     required this.isExpanded,
     required this.onTitleTap,
+    required this.onSearch,
     required this.onToday,
   });
 
@@ -59,6 +61,11 @@ class HomeAppBar extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+          IconButton(
+            tooltip: 'Etkinliklerde ara',
+            onPressed: onSearch,
+            icon: const Icon(Icons.search_rounded),
           ),
           _TodayButton(onPressed: onToday),
           const SizedBox(width: 8),

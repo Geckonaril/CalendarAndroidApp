@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 
 import 'app_scope.dart';
 import 'models/app_user.dart';
+import 'notifications/local_notifications.dart';
+import 'notifications/reminder_notification.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/api_client.dart';
@@ -13,8 +15,10 @@ import 'services/auth_service.dart';
 import 'services/calendar_service.dart';
 import 'services/category_service.dart';
 import 'services/event_service.dart';
+import 'services/reminder_service.dart';
 import 'services/session_store.dart';
 import 'state/calendar_store.dart';
+import 'state/reminder_store.dart';
 import 'state/settings_controller.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
@@ -24,15 +28,17 @@ import 'widgets/app_logo.dart';
 class TakvimApp extends StatefulWidget {
   final SettingsController settings;
 
-  /// Testlerde sahte API ve oturum verebilmek için.
+  /// Testlerde sahte API, oturum ve bildirim verebilmek için.
   final http.Client? httpClient;
   final SessionStore? session;
+  final NotificationGateway? notifications;
 
   const TakvimApp({
     super.key,
     required this.settings,
     this.httpClient,
     this.session,
+    this.notifications,
   });
 
   @override
@@ -47,6 +53,10 @@ class _TakvimAppState extends State<TakvimApp> {
 
   late final AuthService _auth;
   late final CalendarStore _store;
+  late final ReminderStore _reminders;
+  late final AppLifecycleListener _lifecycle;
+
+  int _syncedEventsVersion = 0;
 
   _SessionStatus _status = _SessionStatus.checking;
   AppUser? _user;
@@ -63,7 +73,20 @@ class _TakvimAppState extends State<TakvimApp> {
       events: EventService(api),
       calendars: CalendarService(api),
       categories: CategoryService(api),
+      reminders: ReminderService(api),
     )..onSessionExpired = _handleSessionExpired;
+
+    final notifications = widget.notifications ?? LocalNotifications();
+    unawaited(_initializeNotifications(notifications));
+
+    _reminders = ReminderStore(
+      service: ReminderService(api),
+      notifications: notifications,
+      settings: widget.settings,
+    )..onSessionExpired = _handleSessionExpired;
+
+    _store.addListener(_syncReminders);
+    _lifecycle = AppLifecycleListener(onResume: _reminders.refreshPermission);
 
     _applySettings();
     widget.settings.addListener(_applySettings);
@@ -73,11 +96,28 @@ class _TakvimAppState extends State<TakvimApp> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    _store.removeListener(_syncReminders);
     widget.settings.removeListener(_applySettings);
     super.dispose();
   }
 
   void _applySettings() => _store.showHolidays = widget.settings.showHolidays;
+
+  Future<void> _initializeNotifications(NotificationGateway gateway) async {
+    try {
+      await gateway.initialize();
+    } on Exception catch (error) {
+      debugPrint('Bildirimler başlatılamadı: $error');
+    }
+  }
+
+  /// Etkinlikler değiştikçe telefondaki bildirimler yenilenir.
+  void _syncReminders() {
+    if (_store.eventsVersion == _syncedEventsVersion) return;
+    _syncedEventsVersion = _store.eventsVersion;
+    _reminders.sync();
+  }
 
   // ---------------------------------------------------------------
   // Oturum
@@ -101,6 +141,7 @@ class _TakvimAppState extends State<TakvimApp> {
       _status = _SessionStatus.signedIn;
     });
     _store.load();
+    _reminders.start(user.id);
   }
 
   void _showSignedOut() => setState(() {
@@ -110,6 +151,7 @@ class _TakvimAppState extends State<TakvimApp> {
 
   Future<void> _logout() async {
     await _store.flushPendingDeletes();
+    await _reminders.stop();
     await _endSession();
   }
 
@@ -160,6 +202,7 @@ class _TakvimAppState extends State<TakvimApp> {
         builder: (context, child) => AppScope(
           settings: widget.settings,
           store: _store,
+          reminders: _reminders,
           user: _user,
           logout: _logout,
           child: MediaQuery.withClampedTextScaling(

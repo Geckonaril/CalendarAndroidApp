@@ -14,7 +14,18 @@ using Takvim.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options =>
+{
+    // Adres satırındaki hatalı değerler (ör. from=abc) için Türkçe mesaj.
+    var messages = options.ModelBindingMessageProvider;
+
+    messages.SetAttemptedValueIsInvalidAccessor(
+        (value, field) => $"'{value}' değeri {field} için geçerli değil.");
+    messages.SetNonPropertyAttemptedValueIsInvalidAccessor(
+        value => $"'{value}' geçerli bir değer değil.");
+    messages.SetValueIsInvalidAccessor(
+        value => $"'{value}' geçerli bir değer değil.");
+});
 
 // Tüm hatalar { "message": "..." } biçiminde döner.
 builder.Services.AddProblemDetails();
@@ -42,9 +53,13 @@ builder.Services.AddScoped<
     PasswordHasher<AppUser>>();
 
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<RecurrenceService>();
+builder.Services.AddSingleton<EventMapper>();
 builder.Services.AddScoped<CalendarService>();
 builder.Services.AddScoped<EventService>();
+builder.Services.AddScoped<EventSearchService>();
+builder.Services.AddScoped<ReminderService>();
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException(

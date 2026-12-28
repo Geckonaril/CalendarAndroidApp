@@ -13,7 +13,15 @@ class EventCard extends StatelessWidget {
   /// Satırın ait olduğu gün; çok günlü etkinliklerde saat metnini belirler.
   final DateTime day;
 
-  const EventCard({super.key, required this.event, required this.day});
+  /// Bitmiş etkinlik soluk gösterilsin mi?
+  final bool dimPast;
+
+  const EventCard({
+    super.key,
+    required this.event,
+    required this.day,
+    this.dimPast = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +29,7 @@ class EventCard extends StatelessWidget {
     final detail = [event.timeLabelOn(day), ?event.location].join(' · ');
 
     return Opacity(
-      opacity: event.isPast ? 0.62 : 1,
+      opacity: dimPast && event.isPast ? 0.62 : 1,
       child: Material(
         color: tone.container,
         borderRadius: BorderRadius.circular(14),
@@ -70,6 +78,15 @@ class EventCard extends StatelessWidget {
                                 Icons.repeat_rounded,
                                 size: 13,
                                 semanticLabel: 'Tekrarlanıyor',
+                                color: tone.onContainer.withValues(alpha: 0.7),
+                              ),
+                            ],
+                            if (event.hasActiveReminder) ...[
+                              const SizedBox(width: 6),
+                              Icon(
+                                Icons.notifications_none_rounded,
+                                size: 13,
+                                semanticLabel: 'Hatırlatıcılı',
                                 color: tone.onContainer.withValues(alpha: 0.7),
                               ),
                             ],

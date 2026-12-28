@@ -45,7 +45,9 @@ class ApiClient {
   ApiClient({required this._session, http.Client? client})
     : _client = client ?? http.Client();
 
-  Future<dynamic> get(String path, {Map<String, String>? query}) async {
+  /// [query] değerleri metin ya da (yinelenen parametreler için) metin
+  /// listesi olabilir.
+  Future<dynamic> get(String path, {Map<String, Object>? query}) async {
     try {
       return await _send('GET', path, query: query);
     } on ConnectionException catch (error) {
@@ -70,7 +72,7 @@ class ApiClient {
     String method,
     String path, {
     Object? body,
-    Map<String, String>? query,
+    Map<String, Object>? query,
     bool authorized = true,
   }) async {
     final request = http.Request(

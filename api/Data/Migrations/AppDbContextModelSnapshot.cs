@@ -207,15 +207,16 @@ namespace Takvim.Api.Data.Migrations
                     b.Property<int>("EventId")
                         .HasColumnType("integer");
 
-                    b.Property<bool>("IsSent")
+                    b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTime>("RemindAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<int>("MinutesBefore")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EventId");
+                    b.HasIndex("EventId", "MinutesBefore")
+                        .IsUnique();
 
                     b.ToTable("Reminders");
                 });

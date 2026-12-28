@@ -6,6 +6,8 @@ import '../data/turkish_holidays.dart';
 import '../models/user_calendar.dart';
 import '../screens/calendars_screen.dart';
 import '../screens/categories_screen.dart';
+import '../screens/events_screen.dart';
+import '../screens/reminders_screen.dart';
 import '../screens/settings_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/event_colors.dart';
@@ -85,6 +87,16 @@ class CalendarDrawer extends StatelessWidget {
                           vertical: 6,
                         ),
                         child: Divider(),
+                      ),
+                      _MenuItem(
+                        icon: Icons.event_note_outlined,
+                        label: 'Etkinliklerim',
+                        onTap: () => _open(context, const EventsScreen()),
+                      ),
+                      _MenuItem(
+                        icon: Icons.notifications_none_rounded,
+                        label: 'Hatırlatıcılar',
+                        onTap: () => _open(context, const RemindersScreen()),
                       ),
                       _MenuItem(
                         icon: Icons.edit_calendar_outlined,
