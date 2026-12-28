@@ -1,0 +1,34 @@
+import 'package:flutter/widgets.dart';
+
+import 'models/app_user.dart';
+import 'state/calendar_store.dart';
+import 'state/settings_controller.dart';
+
+/// Ortak nesneleri tüm ekranlara ulaştırır: `AppScope.of(context).store`.
+///
+/// Nesneler uygulama boyunca değişmez; ekranlar değişiklikleri
+/// ilgili denetleyiciyi dinleyerek izler.
+class AppScope extends InheritedWidget {
+  final SettingsController settings;
+  final CalendarStore store;
+  final AppUser? user;
+  final Future<void> Function() logout;
+
+  const AppScope({
+    super.key,
+    required this.settings,
+    required this.store,
+    required this.user,
+    required this.logout,
+    required super.child,
+  });
+
+  static AppScope of(BuildContext context) {
+    final scope = context.getInheritedWidgetOfExactType<AppScope>();
+    assert(scope != null, 'AppScope bulunamadı.');
+    return scope!;
+  }
+
+  @override
+  bool updateShouldNotify(AppScope oldWidget) => user != oldWidget.user;
+}

@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../models/app_user.dart';
+import '../services/api_client.dart';
 import '../services/auth_service.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_logo.dart';
+import '../widgets/common.dart';
 
+/// Giriş ve kayıt ekranı.
 class AuthScreen extends StatefulWidget {
-  final bool isRegister;
-  final VoidCallback onAuthenticated;
+  final AuthService auth;
+  final ValueChanged<AppUser> onAuthenticated;
 
   const AuthScreen({
     super.key,
-    this.isRegister = false,
+    required this.auth,
     required this.onAuthenticated,
   });
 
@@ -17,231 +24,242 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  final formKey = GlobalKey<FormState>();
+  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  static const _minimumPasswordLength = 10;
 
-  final nameController = TextEditingController();
-  final emailController = TextEditingController();
-  final passwordController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
 
-  final authService = AuthService();
-
-  bool isLoading = false;
-  bool hidePassword = true;
-  late bool isRegister;
-
-  @override
-  void initState() {
-    super.initState();
-    isRegister = widget.isRegister;
-  }
+  bool _isRegister = false;
+  bool _isPasswordHidden = true;
+  bool _isBusy = false;
+  String? _error;
 
   @override
   void dispose() {
-    nameController.dispose();
-    emailController.dispose();
-    passwordController.dispose();
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  Future<void> submit() async {
-    if (!formKey.currentState!.validate()) return;
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
 
-    setState(() => isLoading = true);
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isBusy = true;
+      _error = null;
+    });
 
     try {
-      if (isRegister) {
-        await authService.register(
-          name: nameController.text.trim(),
-          email: emailController.text.trim(),
-          password: passwordController.text,
-        );
-      } else {
-        await authService.login(
-          email: emailController.text.trim(),
-          password: passwordController.text,
-        );
-      }
+      final email = _email.text.trim();
+      final user = _isRegister
+          ? await widget.auth.register(
+              name: _name.text.trim(),
+              email: email,
+              password: _password.text,
+            )
+          : await widget.auth.login(email: email, password: _password.text);
 
-      if (!mounted) return;
-      widget.onAuthenticated();
-    } catch (error) {
-      if (!mounted) return;
-
-      final message = error.toString().replaceFirst('Exception: ', '');
-
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      TextInput.finishAutofillContext();
+      if (mounted) widget.onAuthenticated(user);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
     } finally {
-      if (mounted) {
-        setState(() => isLoading = false);
-      }
+      if (mounted) setState(() => _isBusy = false);
     }
   }
 
-  void switchScreen() {
-    formKey.currentState?.reset();
-
-    nameController.clear();
-    emailController.clear();
-    passwordController.clear();
+  void _switchMode() {
+    _formKey.currentState?.reset();
+    _password.clear();
 
     setState(() {
-      isRegister = !isRegister;
-      hidePassword = true;
+      _isRegister = !_isRegister;
+      _isPasswordHidden = true;
+      _error = null;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    const purple = Color(0xFF6655D9);
-
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 430),
+              constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
-                key: formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Icon(
-                      Icons.calendar_month_rounded,
-                      size: 68,
-                      color: purple,
-                    ),
-                    const SizedBox(height: 16),
-
-                    const Text(
-                      'Takvim+',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.bold,
-                        color: purple,
+                key: _formKey,
+                child: AutofillGroup(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Center(child: AppLogo(size: 76)),
+                      const SizedBox(height: 20),
+                      Text(
+                        'Takvim+',
+                        textAlign: TextAlign.center,
+                        style: context.text.headlineMedium,
                       ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    Text(
-                      isRegister
-                          ? 'Planlarını düzenlemeye başla'
-                          : 'Takvimine yeniden hoş geldin',
-                      textAlign: TextAlign.center,
-                    ),
-
-                    const SizedBox(height: 36),
-
-                    if (isRegister) ...[
-                      TextFormField(
-                        controller: nameController,
-                        decoration: const InputDecoration(
-                          labelText: 'Ad Soyad',
-                          prefixIcon: Icon(Icons.person_outline),
-                          border: OutlineInputBorder(),
+                      const SizedBox(height: 6),
+                      Text(
+                        _isRegister
+                            ? 'Planlarını düzenlemeye başla'
+                            : 'Takvimine yeniden hoş geldin',
+                        textAlign: TextAlign.center,
+                        style: context.text.bodyLarge?.copyWith(
+                          color: context.colors.muted,
                         ),
-                        validator: (value) {
-                          final name = value?.trim() ?? '';
-                          if (name.length < 2) {
-                            return 'En az 2 karakter gir.';
-                          }
-                          return null;
-                        },
                       ),
-                      const SizedBox(height: 16),
-                    ],
-
-                    TextFormField(
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'E-posta',
-                        prefixIcon: Icon(Icons.email_outlined),
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        final email = value?.trim() ?? '';
-                        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                            .hasMatch(email)) {
-                          return 'Geçerli e-posta gir.';
-                        }
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    TextFormField(
-                      controller: passwordController,
-                      obscureText: hidePassword,
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      decoration: InputDecoration(
-                        labelText: 'Parola',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        border: const OutlineInputBorder(),
-                        suffixIcon: IconButton(
-                          onPressed: () {
-                            setState(() {
-                              hidePassword = !hidePassword;
-                            });
-                          },
-                          icon: Icon(
-                            hidePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                      const SizedBox(height: 32),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.topCenter,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: _buildFields(),
+                            ),
                           ),
                         ),
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Parola gerekli.';
-                        }
-                        if (isRegister && value.length < 10) {
-                          return 'En az 10 karakter kullan.';
-                        }
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    FilledButton(
-                      onPressed: isLoading ? null : submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: purple,
-                        padding: const EdgeInsets.all(16),
+                      const SizedBox(height: 16),
+                      TextButton(
+                        onPressed: _isBusy ? null : _switchMode,
+                        child: Text(
+                          _isRegister
+                              ? 'Hesabın var mı? Giriş yap'
+                              : 'Hesabın yok mu? Kayıt ol',
+                        ),
                       ),
-                      child: isLoading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(isRegister ? 'Hesap Oluştur' : 'Giriş Yap'),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    TextButton(
-                      onPressed: isLoading ? null : switchScreen,
-                      child: Text(
-                        isRegister
-                            ? 'Hesabın var mı? Giriş yap'
-                            : 'Hesabın yok mu? Kayıt ol',
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildFields() => [
+    if (_isRegister) ...[
+      TextFormField(
+        controller: _name,
+        textCapitalization: TextCapitalization.words,
+        textInputAction: TextInputAction.next,
+        autofillHints: const [AutofillHints.name],
+        decoration: const InputDecoration(
+          hintText: 'Ad Soyad',
+          prefixIcon: Icon(Icons.person_outline_rounded),
+        ),
+        validator: (value) => (value ?? '').trim().length < 2
+            ? 'Adın en az 2 karakter olmalı.'
+            : null,
+      ),
+      const SizedBox(height: 12),
+    ],
+    TextFormField(
+      controller: _email,
+      keyboardType: TextInputType.emailAddress,
+      textInputAction: TextInputAction.next,
+      autocorrect: false,
+      autofillHints: const [AutofillHints.email],
+      decoration: const InputDecoration(
+        hintText: 'E-posta',
+        prefixIcon: Icon(Icons.mail_outline_rounded),
+      ),
+      validator: (value) => _emailPattern.hasMatch((value ?? '').trim())
+          ? null
+          : 'Geçerli bir e-posta adresi gir.',
+    ),
+    const SizedBox(height: 12),
+    TextFormField(
+      controller: _password,
+      obscureText: _isPasswordHidden,
+      enableSuggestions: false,
+      autocorrect: false,
+      textInputAction: TextInputAction.done,
+      autofillHints: [
+        _isRegister ? AutofillHints.newPassword : AutofillHints.password,
+      ],
+      onFieldSubmitted: (_) => _submit(),
+      decoration: InputDecoration(
+        hintText: 'Parola',
+        helperText: _isRegister
+            ? 'En az $_minimumPasswordLength karakter'
+            : null,
+        prefixIcon: const Icon(Icons.lock_outline_rounded),
+        suffixIcon: IconButton(
+          tooltip: _isPasswordHidden ? 'Parolayı göster' : 'Parolayı gizle',
+          onPressed: () =>
+              setState(() => _isPasswordHidden = !_isPasswordHidden),
+          icon: Icon(
+            _isPasswordHidden
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
+          ),
+        ),
+      ),
+      validator: (value) {
+        if (value == null || value.isEmpty) return 'Parolanı gir.';
+        if (_isRegister && value.length < _minimumPasswordLength) {
+          return 'En az $_minimumPasswordLength karakter kullan.';
+        }
+        return null;
+      },
+    ),
+    if (_error != null) ...[
+      const SizedBox(height: 14),
+      _ErrorBox(message: _error!),
+    ],
+    const SizedBox(height: 20),
+    SubmitButton(
+      label: _isRegister ? 'Hesap Oluştur' : 'Giriş Yap',
+      isBusy: _isBusy,
+      onPressed: _submit,
+    ),
+  ];
+}
+
+class _ErrorBox extends StatelessWidget {
+  final String message;
+
+  const _ErrorBox({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.scheme.error;
+
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 18, color: color),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: context.text.bodyMedium?.copyWith(color: color),
+              ),
+            ),
+          ],
         ),
       ),
     );

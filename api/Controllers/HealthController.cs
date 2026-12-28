@@ -7,6 +7,7 @@ namespace Takvim.Api.Controllers;
 [Route("api/health")]
 public class HealthController : ControllerBase
 {
+    /// <summary>API'nin çalışıp çalışmadığını bildirir.</summary>
     [HttpGet]
     public IActionResult Get()
     {

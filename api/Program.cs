@@ -1,16 +1,28 @@
 
+using System.Net.Sockets;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 using Takvim.Api.Data;
+using Takvim.Api.Infrastructure;
 using Takvim.Api.Models;
 using Takvim.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+
+// Tüm hatalar { "message": "..." } biçiminde döner.
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+    options.InvalidModelStateResponseFactory =
+        ValidationResponseFactory.Create);
+
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
@@ -30,6 +42,9 @@ builder.Services.AddScoped<
     PasswordHasher<AppUser>>();
 
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddSingleton<RecurrenceService>();
+builder.Services.AddScoped<CalendarService>();
+builder.Services.AddScoped<EventService>();
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException(
@@ -51,8 +66,6 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.MapInboundClaims = false;
-
         options.TokenValidationParameters =
             new TokenValidationParameters
             {
@@ -76,16 +89,39 @@ builder.Services
 
                 ClockSkew = TimeSpan.FromSeconds(30)
             };
-
-        options.MapInboundClaims = true;
     });
 
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+
 if (app.Environment.IsDevelopment())
 {
+    // Geliştirme ortamında bekleyen migration'lar
+    // API açılırken veritabanına uygulanır.
+    try
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+
+        await scope.ServiceProvider
+            .GetRequiredService<AppDbContext>()
+            .Database.MigrateAsync();
+    }
+    catch (Exception error)
+        when (error.GetBaseException() is NpgsqlException or SocketException)
+    {
+        app.Logger.LogCritical(
+            "Veritabanına bağlanılamadı. PostgreSQL'in çalıştığını ve " +
+            "user-secrets içindeki bağlantı bilgisini kontrol edin. " +
+            "Ayrıntı: {Message}",
+            error.GetBaseException().Message);
+
+        Environment.ExitCode = 1;
+        return;
+    }
+
     app.MapOpenApi();
 
     // Swagger arayüzü: http://localhost:5080/swagger

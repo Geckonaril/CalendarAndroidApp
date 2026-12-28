@@ -64,6 +64,13 @@ public class AppDbContext : DbContext
                 .WithMany(x => x.Calendars)
                 .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(x => x.UserId);
+
+            // Her kullanıcının en fazla bir varsayılan takvimi olabilir.
+            entity.HasIndex(x => x.UserId, "IX_Calendars_UserId_Default")
+                .IsUnique()
+                .HasFilter("\"IsDefault\"");
         });
 
         // CATEGORIES
@@ -78,6 +85,16 @@ public class AppDbContext : DbContext
             entity.Property(x => x.ColorHex)
                 .HasMaxLength(7)
                 .IsRequired();
+
+            entity.Property(x => x.IconKey)
+                .HasMaxLength(40)
+                .IsRequired();
+
+            // UserId boşsa kategori tüm kullanıcılara açıktır.
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // EVENTS
@@ -94,6 +111,36 @@ public class AppDbContext : DbContext
 
             entity.Property(x => x.Location)
                 .HasMaxLength(250);
+
+            entity.Property(x => x.ColorHex)
+                .HasMaxLength(7);
+
+            // Tekrar kuralı Events tablosunda ayrı sütunlarda tutulur.
+            entity.OwnsOne(x => x.Recurrence, rule =>
+            {
+                rule.Property(x => x.Frequency)
+                    .HasColumnName("RecurrenceFrequency")
+                    .HasConversion<string>()
+                    .HasMaxLength(10);
+
+                rule.Property(x => x.Interval)
+                    .HasColumnName("RecurrenceInterval");
+
+                rule.Property(x => x.WeekdayMask)
+                    .HasColumnName("RecurrenceWeekdays");
+
+                rule.Property(x => x.Until)
+                    .HasColumnName("RecurrenceUntil");
+            });
+
+            entity.Property(x => x.ExcludedDates)
+                .HasColumnType("date[]")
+                .HasDefaultValueSql("'{}'");
+
+            entity.HasOne(x => x.ParentEvent)
+                .WithMany()
+                .HasForeignKey(x => x.ParentEventId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasOne(x => x.Calendar)
                 .WithMany(x => x.Events)

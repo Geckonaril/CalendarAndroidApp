@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Takvim.Api.Data;
 using Takvim.Api.DTOs.Auth;
+using Takvim.Api.Infrastructure;
 using Takvim.Api.Models;
 using Takvim.Api.Services;
 
@@ -28,6 +29,9 @@ public class AuthController : ControllerBase
         _tokens = tokens;
     }
 
+    /// <summary>
+    /// Yeni hesap ve varsayılan takvim oluşturur, JWT döner.
+    /// </summary>
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponse>> Register(
         RegisterRequest request)
@@ -54,7 +58,8 @@ public class AuthController : ControllerBase
         {
             Name = name,
             Email = email,
-            Role = "User"
+            Role = "User",
+            Calendars = [CalendarService.CreateDefault()]
         };
 
         user.PasswordHash =
@@ -79,6 +84,7 @@ public class AuthController : ControllerBase
         return Ok(_tokens.CreateToken(user));
     }
 
+    /// <summary>E-posta ve parolayla giriş yapar, JWT döner.</summary>
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login(
         LoginRequest request)
@@ -118,22 +124,38 @@ public class AuthController : ControllerBase
         return Ok(_tokens.CreateToken(user));
     }
 
+    /// <summary>
+    /// Oturumdaki kullanıcının güncel bilgilerini döner.
+    /// Hesap silinmişse token geçerli olsa bile 401 döner.
+    /// </summary>
     [Authorize]
     [HttpGet("me")]
-    public IActionResult Me()
+    public async Task<IActionResult> Me()
     {
-        return Ok(new
-        {
-            userId = User.FindFirst(
-                System.Security.Claims.ClaimTypes
-                    .NameIdentifier)?.Value,
-            name = User.Identity?.Name,
-            role = User.FindFirst(
-                System.Security.Claims.ClaimTypes
-                    .Role)?.Value
-        });
+        var userId = User.GetUserId();
+
+        var user = await _db.Users
+            .AsNoTracking()
+            .Where(x => x.Id == userId)
+            .Select(x => new
+            {
+                userId = x.Id,
+                name = x.Name,
+                email = x.Email,
+                role = x.Role
+            })
+            .FirstOrDefaultAsync();
+
+        if (user is null)
+            return Unauthorized(new
+            {
+                message = "Hesap bulunamadı. Lütfen yeniden giriş yapın."
+            });
+
+        return Ok(user);
     }
 
+    /// <summary>Yalnızca Admin rolündeki kullanıcılar erişebilir.</summary>
     [Authorize(Roles = "Admin")]
     [HttpGet("admin-check")]
     public IActionResult AdminCheck()
