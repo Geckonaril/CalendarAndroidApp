@@ -8,9 +8,9 @@ BLM4587 - Mobil Uygulama Geliştirme Dönem Projesi
 Xiaomi Takvim uygulamasından esinlenen,
 Flutter ile geliştirilen Android takvim uygulaması.
 
-Kullanıcıların etkinlik oluşturmasını, düzenlemesini,
-silmesini ve takvim üzerinden görüntülemesini
-sağlamak hedeflenmektedir.
+Kullanıcılar etkinliklerini gün, hafta, ay, yıl ve ajanda
+görünümlerinde takip edebilir; birden çok takvim ve kategoriyle
+düzenleyebilir, tekrarlayan etkinlikler oluşturabilir.
 
 ## Kullanılan Teknolojiler
 
@@ -18,30 +18,58 @@ sağlamak hedeflenmektedir.
 - ASP.NET Core Web API (.NET 10)
 - PostgreSQL
 - Entity Framework Core
+- Swagger / OpenAPI
+- Flutter paketleri: `http`, `table_calendar`, `intl`,
+  `flutter_secure_storage`, `shared_preferences`
 
 ## Klasör Yapısı
 
 - mobile/ : Flutter mobil uygulaması
 - api/ : ASP.NET Core Web API
-
-## Mobil Uygulamayı Çalıştırma
-
-1. mobile klasörüne geçin.
-2. flutter pub get komutunu çalıştırın.
-3. flutter devices ile Android cihazı doğrulayın.
-4. flutter run ile uygulamayı başlatın.
+- api.Tests/ : API birim testleri (xUnit)
+- scripts/ : API'yi ve telefon bağlantısını başlatan betikler
 
 ## API'yi Çalıştırma
 
+Veritabanı bağlantısı ve JWT ayarları `dotnet user-secrets` ile
+saklanır (`ConnectionStrings:DefaultConnection`, `Jwt:Key`,
+`Jwt:Issuer`, `Jwt:Audience`).
+
 Depo ana dizininde:
 
-dotnet restore api/Takvim.Api.csproj
+    powershell -ExecutionPolicy Bypass -File scripts/start-api.ps1
 
-dotnet run --project api/Takvim.Api.csproj --urls http://localhost:5080 -p:RazorLangVersion=Latest
+veya betik kullanmadan:
 
-API kontrol adresi:
+    dotnet run --project api/Takvim.Api.csproj --urls http://localhost:5080
 
-GET http://localhost:5080/api/health
+Geliştirme ortamında bekleyen migration'lar API açılırken
+kendiliğinden uygulanır.
+
+- API kontrol adresi: http://localhost:5080/api/health
+- Swagger arayüzü: http://localhost:5080/swagger
+
+Yeni migration oluşturmak için:
+
+    dotnet tool restore
+    dotnet ef migrations add <Ad> --project api
+
+## Mobil Uygulamayı Çalıştırma
+
+1. Telefonu USB hata ayıklama açıkken bağlayın.
+2. `adb reverse tcp:5080 tcp:5080` ile telefonu bilgisayardaki API'ye yönlendirin.
+3. mobile klasöründe `flutter pub get` ve `flutter run` komutlarını çalıştırın.
+
+API başka bir adresteyse kod değiştirmeden verilebilir:
+
+    flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5080/api
+
+## Testler
+
+    dotnet test api.Tests
+    cd mobile
+    flutter analyze
+    flutter test
 
 ## 1. Hafta Çalışmaları
 
@@ -102,4 +130,38 @@ GET http://localhost:5080/api/health
 - Tarih ve saat seçicileri Türkçe yerelleştirildi (`flutter_localizations`, `intl`).
 - Oturum süresi dolduğunda kullanıcı giriş ekranına yönlendirilir.
 
-**Sonraki Hafta:** Günlük ve haftalık takvim görünümleri, takvim oluşturma ve yönetme, etkinlik kategorileri, renk seçenekleri ve takvimler arasında geçiş.
+### Hafta 5 — Takvim Görünümleri ve Takvim Yönetimi
+
+**Web API**
+
+- Takvim ve kategori yönetimi için yeni uç noktalar geliştirildi:
+
+  | Metot | Uç nokta | Açıklama |
+  |---|---|---|
+  | GET, POST | `/api/calendars` | Takvimleri listeler / yeni takvim oluşturur |
+  | GET, PUT, DELETE | `/api/calendars/{id}` | Tek takvimi getirir, günceller, siler |
+  | PUT | `/api/calendars/visibility` | Gösterilecek takvimleri belirler |
+  | GET, POST | `/api/categories` | Hazır ve kişisel kategorileri listeler / kategori oluşturur |
+  | GET, PUT, DELETE | `/api/categories/{id}` | Tek kategoriyi getirir, günceller, siler |
+
+- Her kullanıcının tek bir varsayılan takvimi vardır; bu kural veritabanında koşullu tekil index ile korunur.
+- On hazır kategori eklendi; kullanıcılar kendi kategorilerini renk ve simgeyle oluşturabilir.
+- Etkinliklere özel renk ve tekrar kuralı eklendi (gün, hafta, ay, yıl; aralık, haftanın günleri, bitiş tarihi).
+- Tekrarlayan etkinliklerde değişiklik ve silme "yalnızca bu", "bu ve sonrakiler" veya "tümü" için yapılabilir (`?scope=This|Following|All&occurrenceDate=`).
+- `AddCalendarManagement` migration'ı beş tabloluk yapıyı korur ve mevcut verileri yeni alanlara taşır.
+- Tüm hatalar aynı biçimde (`{ "message": "..." }`) ve Türkçe döner; açıklamalar Swagger belgesine aktarılır.
+- Tekrar hesaplaması için xUnit birim testleri yazıldı.
+
+**Flutter**
+
+- Arayüz ortak bir tasarım sistemiyle yenilendi; açık ve koyu tema, uygulama simgesi ve açılış ekranı eklendi.
+- **Hafta, 3 gün ve gün görünümleri:** saat ızgarası, çakışan etkinliklerin yan yana dizilmesi, tüm gün şeridi, "şu an" çizgisi, iki parmakla yakınlaştırma.
+- **Ay görünümü:** ızgara yukarı kaydırınca haftaya toplanır, aşağı çekince etkinlik başlıklı tam ekrana açılır.
+- **Ajanda ve yıl görünümleri** ile hızlı tarih seçimi için mini takvim (`table_calendar`) eklendi.
+- Boş saate dokunarak etkinlik ekleme, basılı tutup sürükleyerek taşıma ve geri alınabilir silme geliştirildi.
+- Takvimler yan menüden tek dokunuşla gösterilip gizlenir veya yalnızca biri gösterilir; oluşturma, düzenleme, varsayılan yapma ve silme ekranları eklendi.
+- Türkiye'nin resmî tatilleri gösterilir; 2027–2032 dini bayram tarihleri Diyanet İşleri Başkanlığı'nın yayımladığı listelerden alınmıştır.
+- Ayarlar: tema, açılış görünümü, haftanın ilk günü, hafta numaraları, resmî tatiller ve varsayılan etkinlik süresi.
+- Sahte API ile çalışan arayüz testleri ve yerleşim/tarih birim testleri yazıldı.
+
+**Sonraki Hafta:** Etkinlik arama ve filtreleme, hatırlatıcı kayıtlarının API üzerinden yönetilmesi, tarih ve saat doğrulamaları.

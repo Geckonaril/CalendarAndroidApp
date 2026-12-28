@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Takvim.Api.Infrastructure;
 
 namespace Takvim.Api.DTOs.Events;
 
@@ -8,27 +9,38 @@ namespace Takvim.Api.DTOs.Events;
 /// </summary>
 public class EventRequest
 {
-    [Required, StringLength(200, MinimumLength = 1)]
+    [Required(ErrorMessage = "Başlık boş olamaz.")]
+    [MaxLength(200, ErrorMessage = "Başlık en fazla 200 karakter olabilir.")]
     public string Title { get; set; } = "";
 
-    [MaxLength(2000)]
+    [MaxLength(2000, ErrorMessage = "Açıklama en fazla 2000 karakter olabilir.")]
     public string? Description { get; set; }
 
-    [MaxLength(250)]
+    [MaxLength(250, ErrorMessage = "Konum en fazla 250 karakter olabilir.")]
     public string? Location { get; set; }
 
-    [Required]
-    public DateTime StartAtUtc { get; set; }
+    [Required(ErrorMessage = "Başlangıç zamanı gerekli.")]
+    public DateTime? StartAtUtc { get; set; }
 
-    [Required]
-    public DateTime EndAtUtc { get; set; }
+    [Required(ErrorMessage = "Bitiş zamanı gerekli.")]
+    public DateTime? EndAtUtc { get; set; }
 
     public bool IsAllDay { get; set; }
 
     /// <summary>
-    /// Boş bırakılırsa kullanıcının varsayılan takvimi kullanılır.
+    /// Etkinliğe özel renk. Boşsa kategori veya takvim rengi kullanılır.
+    /// </summary>
+    [ColorHex]
+    public string? ColorHex { get; set; }
+
+    /// <summary>
+    /// Boş bırakılırsa yeni etkinlik varsayılan takvime eklenir,
+    /// güncellemede mevcut takvim korunur.
     /// </summary>
     public int? CalendarId { get; set; }
 
     public int? CategoryId { get; set; }
+
+    /// <summary>Boşsa etkinlik tekrarlanmaz.</summary>
+    public RecurrenceDto? Recurrence { get; set; }
 }

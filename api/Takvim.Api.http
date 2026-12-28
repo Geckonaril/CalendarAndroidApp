@@ -14,41 +14,133 @@ Content-Type: application/json
   "password": "OrnekParola123"
 }
 
-### Etkinlikleri listele (tarih aralığıyla)
-GET {{host}}/api/events?from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z
+### Oturumdaki kullanıcı
+GET {{host}}/api/auth/me
 Authorization: Bearer {{token}}
 
-### Tek etkinlik
-GET {{host}}/api/events/1
+# ---------------------------------------------------------------
+# Takvimler
+
+### Takvimleri listele
+GET {{host}}/api/calendars
 Authorization: Bearer {{token}}
 
-### Etkinlik oluştur
+### Takvim oluştur
+POST {{host}}/api/calendars
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Okul",
+  "description": "Ders programı ve sınavlar",
+  "colorHex": "#2A8FA8",
+  "isDefault": false
+}
+
+### Takvim güncelle
+PUT {{host}}/api/calendars/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Üniversite",
+  "colorHex": "#3B6FD4"
+}
+
+### Yalnızca seçilen takvimleri göster (diğerleri gizlenir)
+PUT {{host}}/api/calendars/visibility
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "visibleCalendarIds": [1, 2]
+}
+
+### Takvim sil (içindeki etkinliklerle birlikte)
+DELETE {{host}}/api/calendars/2
+Authorization: Bearer {{token}}
+
+# ---------------------------------------------------------------
+# Kategoriler
+
+### Kategorileri listele (hazır + kullanıcının kendi kategorileri)
+GET {{host}}/api/categories
+Authorization: Bearer {{token}}
+
+### Kategori oluştur
+POST {{host}}/api/categories
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Hobi",
+  "colorHex": "#3E9A54",
+  "iconKey": "palette"
+}
+
+### Kategori sil (etkinlikler silinmez)
+DELETE {{host}}/api/categories/11
+Authorization: Bearer {{token}}
+
+# ---------------------------------------------------------------
+# Etkinlikler
+
+### Etkinlikleri listele (seriler tekrarlarına ayrılır)
+GET {{host}}/api/events?from=2026-12-01T00:00:00Z&to=2027-01-01T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Tek seferlik etkinlik oluştur
 POST {{host}}/api/events
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
   "title": "Proje toplantısı",
-  "description": "Hafta 4 değerlendirmesi",
+  "description": "Hafta 5 değerlendirmesi",
   "location": "Kütüphane",
-  "startAtUtc": "2026-11-26T11:00:00Z",
-  "endAtUtc": "2026-11-26T12:00:00Z",
-  "isAllDay": false
+  "startAtUtc": "2026-12-28T11:00:00Z",
+  "endAtUtc": "2026-12-28T12:00:00Z",
+  "isAllDay": false,
+  "calendarId": 1,
+  "categoryId": 3,
+  "colorHex": "#D64A72"
 }
 
-### Etkinlik güncelle
-PUT {{host}}/api/events/1
+### Tekrarlayan etkinlik oluştur (Pazartesi ve Çarşamba)
+POST {{host}}/api/events
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "title": "Proje toplantısı (güncellendi)",
-  "location": "Toplantı salonu",
-  "startAtUtc": "2026-11-26T12:00:00Z",
-  "endAtUtc": "2026-11-26T13:30:00Z",
-  "isAllDay": false
+  "title": "Mobil Programlama",
+  "location": "Lab 2",
+  "startAtUtc": "2026-12-28T06:00:00Z",
+  "endAtUtc": "2026-12-28T08:50:00Z",
+  "recurrence": {
+    "frequency": "Weekly",
+    "interval": 1,
+    "weekdays": [1, 3],
+    "until": "2027-01-31"
+  }
+}
+
+### Serinin yalnızca bir tekrarını değiştir
+# scope: This (yalnızca bu), Following (bu ve sonrakiler), All (tümü)
+PUT {{host}}/api/events/2?scope=This&occurrenceDate=2026-12-30
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Mobil Programlama (telafi)",
+  "location": "Lab 1",
+  "startAtUtc": "2026-12-30T10:00:00Z",
+  "endAtUtc": "2026-12-30T12:50:00Z"
 }
 
 ### Etkinlik sil
 DELETE {{host}}/api/events/1
+Authorization: Bearer {{token}}
+
+### Bu ve sonraki tekrarları sil
+DELETE {{host}}/api/events/2?scope=Following&occurrenceDate=2027-01-11
 Authorization: Bearer {{token}}

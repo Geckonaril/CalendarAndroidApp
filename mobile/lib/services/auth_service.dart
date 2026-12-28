@@ -1,95 +1,48 @@
-import 'dart:convert';
+import '../models/app_user.dart';
+import 'api_client.dart';
+import 'session_store.dart';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:http/http.dart' as http;
-
-import 'api_config.dart';
-
+/// Kayıt, giriş ve oturumun geri yüklenmesi.
 class AuthService {
-  static const baseUrl = '${ApiConfig.baseUrl}/auth';
+  final ApiClient _api;
+  final SessionStore _session;
 
-  final FlutterSecureStorage storage = const FlutterSecureStorage();
+  AuthService({required this._api, required this._session});
 
-  Future<Map<String, dynamic>> register({
+  Future<AppUser> register({
     required String name,
     required String email,
     required String password,
-  }) async {
-    return _authenticate('/register', {
-      'name': name,
-      'email': email,
-      'password': password,
-    });
+  }) => _authenticate('/auth/register', {
+    'name': name,
+    'email': email,
+    'password': password,
+  });
+
+  Future<AppUser> login({required String email, required String password}) =>
+      _authenticate('/auth/login', {'email': email, 'password': password});
+
+  Future<AppUser> _authenticate(String path, Map<String, dynamic> body) async {
+    final data = await _api.post(path, body, authorized: false);
+
+    await _session.save(data['token'] as String);
+
+    return AppUser.fromJson(Map<String, dynamic>.from(data));
   }
 
-  Future<Map<String, dynamic>> login({
-    required String email,
-    required String password,
-  }) async {
-    return _authenticate('/login', {'email': email, 'password': password});
-  }
-
-  Future<Map<String, dynamic>> _authenticate(
-    String endpoint,
-    Map<String, dynamic> body,
-  ) async {
-    final response = await http
-        .post(
-          Uri.parse('$baseUrl$endpoint'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(body),
-        )
-        .timeout(const Duration(seconds: 15));
-
-    final decoded = jsonDecode(response.body);
-    final data = Map<String, dynamic>.from(decoded);
-
-    if (response.statusCode != 200) {
-      throw Exception(
-        data['message']?.toString() ?? 'İşlem gerçekleştirilemedi.',
-      );
-    }
-
-    final token = data['token'] as String;
-
-    await storage.write(key: 'access_token', value: token);
-
-    return data;
-  }
-
-  Future<bool> hasValidSession() async {
-    final token = await storage.read(key: 'access_token');
-
-    if (token == null) return false;
+  /// Saklanan token hâlâ geçerliyse kullanıcıyı döndürür.
+  /// Bağlantı hatasında token silinmez; hata çağırana iletilir.
+  Future<AppUser?> restoreSession() async {
+    if (await _session.readToken() == null) return null;
 
     try {
-      final response = await http
-          .get(
-            Uri.parse('$baseUrl/me'),
-            headers: {'Authorization': 'Bearer $token'},
-          )
-          .timeout(const Duration(seconds: 10));
-
-      if (response.statusCode == 401) {
-        await logout();
-        return false;
-      }
-
-      if (response.statusCode != 200) {
-        throw Exception('Oturum doğrulanamadı.');
-      }
-
-      return true;
-    } catch (_) {
-      // Bağlantı hatasında token silinmez.
-      // Kullanıcı daha sonra yeniden deneyebilir.
-      rethrow;
+      final data = await _api.get('/auth/me');
+      return AppUser.fromJson(Map<String, dynamic>.from(data));
+    } on SessionExpiredException {
+      await _session.clear();
+      return null;
     }
   }
 
-  Future<String?> getToken() => storage.read(key: 'access_token');
-
-  Future<void> logout() async {
-    await storage.delete(key: 'access_token');
-  }
+  Future<void> logout() => _session.clear();
 }
