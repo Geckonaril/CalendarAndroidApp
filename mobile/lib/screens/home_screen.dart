@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_scope.dart';
+import '../services/api_client.dart';
 import '../state/calendar_store.dart';
+import '../state/reminder_store.dart';
 import '../state/settings_controller.dart';
 import '../state/view_controller.dart';
 import '../theme/app_colors.dart';
@@ -12,10 +14,13 @@ import '../views/agenda_view.dart';
 import '../views/month_view.dart';
 import '../views/time_grid_view.dart';
 import '../widgets/calendar_drawer.dart';
+import '../widgets/common.dart';
 import '../widgets/event_actions.dart';
+import '../widgets/event_details.dart';
 import '../widgets/home_app_bar.dart';
 import '../widgets/home_bottom_bar.dart';
 import '../widgets/mini_calendar.dart';
+import 'events_screen.dart';
 import 'year_screen.dart';
 
 /// Ana ekran: üst çubuk, seçili takvim görünümü ve görünüm çubuğu.
@@ -29,6 +34,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final SettingsController _settings;
   late final CalendarStore _store;
+  late final ReminderStore _reminders;
   late final CalendarViewController _view;
 
   final _scaffold = GlobalKey<ScaffoldState>();
@@ -50,12 +56,41 @@ class _HomeScreenState extends State<HomeScreen> {
     final scope = AppScope.of(context);
     _settings = scope.settings;
     _store = scope.store;
+    _reminders = scope.reminders;
     _view = CalendarViewController(_settings.initialView);
 
     _lifecycle = AppLifecycleListener(
       onPause: () => _pausedAt = DateTime.now(),
       onResume: _onResume,
     );
+
+    _reminders.opened.addListener(_openFromNotification);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _openFromNotification(),
+    );
+  }
+
+  /// Bildirime dokunulduğunda etkinliğin gününe gider ve ayrıntılarını
+  /// açar. Uygulama kapalıysa giriş tamamlanınca çalışır.
+  Future<void> _openFromNotification() async {
+    final target = _reminders.opened.value;
+    if (target == null || !mounted) return;
+    _reminders.opened.value = null;
+
+    try {
+      final event = await _store.findEvent(
+        target.eventId,
+        occurrenceDate: target.occurrenceDate,
+      );
+      if (!mounted) return;
+
+      _view.jumpTo(event.start);
+      await showEventDetails(context, event);
+    } on SessionExpiredException {
+      // Kullanıcı giriş ekranına yönlendirilir.
+    } on ApiException catch (error) {
+      if (mounted) showMessage(context, error.message);
+    }
   }
 
   /// Başka bir cihazda yapılan değişiklikler görünsün ve gün
@@ -71,6 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _reminders.opened.removeListener(_openFromNotification);
     _lifecycle.dispose();
     _view.dispose();
     super.dispose();
@@ -87,6 +123,12 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _miniMonth = null);
     _view.jumpTo(DateTime.now());
   }
+
+  void _openSearch() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => const EventsScreen(autofocus: true),
+    ),
+  );
 
   /// Ay görünümünde yıl ekranını, diğerlerinde mini takvimi açar.
   Future<void> _onTitleTap() async {
@@ -168,6 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     month: _miniMonth ?? _view.focusedDay,
                     isExpanded: _miniMonth != null,
                     onTitleTap: _onTitleTap,
+                    onSearch: _openSearch,
                     onToday: _goToToday,
                   ),
                   _StatusStrip(store: _store),

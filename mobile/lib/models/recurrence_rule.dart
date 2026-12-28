@@ -46,6 +46,18 @@ class RecurrenceRule {
 
   static const _workdays = {1, 2, 3, 4, 5};
 
+  /// İki tekrar arasındaki en kısa süre; etkinlik bundan uzun olamaz.
+  Duration get shortestPeriod => Duration(
+    days:
+        interval *
+        switch (frequency) {
+          RecurrenceFrequency.daily => 1,
+          RecurrenceFrequency.weekly => 7,
+          RecurrenceFrequency.monthly => 28,
+          RecurrenceFrequency.yearly => 365,
+        },
+  );
+
   factory RecurrenceRule.fromJson(Map<String, dynamic> json) {
     final until = json['until'] as String?;
 

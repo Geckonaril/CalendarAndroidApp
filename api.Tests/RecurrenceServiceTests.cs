@@ -180,4 +180,48 @@ public class RecurrenceServiceTests
             new DateTime(2027, 1, 1, 6, 0, 0, DateTimeKind.Utc),
             _service.ToUtc(new DateTime(2027, 1, 1, 9, 0, 0)));
     }
+
+    // ---------------------------------------------------------------
+    // Arama: serinin en yakın tekrarı
+
+    [Fact]
+    public void En_yakin_gelecek_ve_gecmis_tekrar_bulunur()
+    {
+        var item = Series("2027-01-04 09:00", "2027-01-04 10:00",
+            RecurrenceFrequency.Weekly, mask: Mask(1));
+
+        // Pazartesi 09.30: süren tekrar henüz geçmiş sayılmaz.
+        var now = _service.ToUtc(new DateTime(2027, 2, 15, 9, 30, 0));
+
+        Assert.Equal(
+            new DateOnly(2027, 2, 15),
+            _service.FindFirst(item, now, now.AddYears(1))!.Date);
+        Assert.Equal(
+            new DateOnly(2027, 2, 8),
+            _service.FindLast(item, DateTime.UnixEpoch, now, now)!.Date);
+    }
+
+    [Fact]
+    public void Uzun_sure_once_bitmis_serinin_son_tekrari_bulunur()
+    {
+        var item = Series("1950-03-01 09:00", "1950-03-01 10:00",
+            RecurrenceFrequency.Daily, until: "1960-05-05");
+        var now = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        Assert.Equal(
+            new DateOnly(1960, 5, 5),
+            _service.FindLast(item, DateTime.UnixEpoch.AddYears(-70), now, now)!
+                .Date);
+        Assert.Null(_service.FindFirst(item, now, now.AddYears(100)));
+    }
+
+    [Fact]
+    public void Baslamamis_serinin_gecmis_tekrari_yoktur()
+    {
+        var item = Series("2027-06-01 09:00", "2027-06-01 10:00",
+            RecurrenceFrequency.Daily);
+        var now = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        Assert.Null(_service.FindLast(item, DateTime.UnixEpoch, now, now));
+    }
 }

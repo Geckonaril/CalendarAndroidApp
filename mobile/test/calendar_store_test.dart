@@ -4,6 +4,7 @@ import 'package:takvim_mobile/services/api_client.dart';
 import 'package:takvim_mobile/services/calendar_service.dart';
 import 'package:takvim_mobile/services/category_service.dart';
 import 'package:takvim_mobile/services/event_service.dart';
+import 'package:takvim_mobile/services/reminder_service.dart';
 import 'package:takvim_mobile/services/session_store.dart';
 import 'package:takvim_mobile/state/calendar_store.dart';
 import 'package:takvim_mobile/utils/dates.dart';
@@ -26,6 +27,7 @@ void main() {
       events: EventService(client),
       calendars: CalendarService(client),
       categories: CategoryService(client),
+      reminders: ReminderService(client),
     );
   });
 
@@ -67,6 +69,23 @@ void main() {
 
     store.showHolidays = false;
     expect(store.eventsOn(newYear).single.title, 'Kahvaltı');
+  });
+
+  test('saati çakışan etkinlikler bulunur', () async {
+    final edited = api.addEvent('Düzenlenen', hour: 10);
+    api
+      ..addEvent('Çakışan', hour: 10, minute: 30)
+      ..addEvent('Hemen sonra', hour: 11)
+      ..addEvent('Hemen önce', hour: 9)
+      ..addEvent('Tatil', isAllDay: true);
+
+    final conflicts = await store.findConflicts(
+      DateTime(today.year, today.month, today.day, 10),
+      DateTime(today.year, today.month, today.day, 11),
+      exceptId: edited,
+    );
+
+    expect(conflicts.map((e) => e.title), ['Çakışan']);
   });
 
   test('bağlantı kopunca eldeki etkinlikler korunur', () async {

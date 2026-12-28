@@ -17,10 +17,12 @@ namespace Takvim.Api.Controllers;
 public class EventsController : ControllerBase
 {
     private readonly EventService _events;
+    private readonly EventSearchService _search;
 
-    public EventsController(EventService events)
+    public EventsController(EventService events, EventSearchService search)
     {
         _events = events;
+        _search = search;
     }
 
     /// <summary>
@@ -45,6 +47,22 @@ public class EventsController : ControllerBase
                 "from ve to parametreleri birlikte gönderilmelidir.");
 
         return Ok(await _events.ListAsync(userId, from.Value, to.Value));
+    }
+
+    /// <summary>
+    /// Etkinliklerde arar ve filtreler; sonuçlar sayfalanır. Metin, takvim,
+    /// kategori, tarih aralığı, hatırlatıcı ve tekrar ölçütleri birlikte
+    /// kullanılabilir. Tekrarlayan seriler tek kayıt olarak, dönemdeki en
+    /// yakın tekrarıyla döner. Ölçüt verilmezse kullanıcının tüm
+    /// etkinlikleri listelenir.
+    /// </summary>
+    [HttpGet("search")]
+    [ProducesResponseType<EventSearchResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<EventSearchResponse>> Search(
+        [FromQuery] EventSearchRequest request)
+    {
+        return Ok(await _search.SearchAsync(User.GetUserId(), request));
     }
 
     /// <summary>

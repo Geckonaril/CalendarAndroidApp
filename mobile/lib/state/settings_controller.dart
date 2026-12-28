@@ -14,6 +14,13 @@ class SettingsController extends ChangeNotifier {
   static const _durationKey = 'default_duration';
   static const _weekNumbersKey = 'show_week_numbers';
   static const _holidaysKey = 'show_holidays';
+  static const _notificationsKey = 'notifications_enabled';
+  static const _askedNotificationsKey = 'notifications_asked';
+  static const _reminderKey = 'default_reminder';
+  static const _allDayReminderKey = 'default_all_day_reminder';
+
+  /// "Hatırlatıcı yok" seçimi, hiç seçim yapılmamış olmasından ayrılır.
+  static const _noReminder = -1 << 30;
 
   final SharedPreferences _prefs;
 
@@ -60,6 +67,31 @@ class SettingsController extends ChangeNotifier {
   bool get showHolidays => _prefs.getBool(_holidaysKey) ?? true;
 
   set showHolidays(bool value) => _set(_holidaysKey, value);
+
+  /// Bu telefonda etkinlik bildirimleri gösterilsin mi?
+  bool get notificationsEnabled => _prefs.getBool(_notificationsKey) ?? true;
+
+  set notificationsEnabled(bool value) => _set(_notificationsKey, value);
+
+  /// Android bildirim izni daha önce istendi mi?
+  bool get hasAskedNotifications =>
+      _prefs.getBool(_askedNotificationsKey) ?? false;
+
+  set hasAskedNotifications(bool value) => _set(_askedNotificationsKey, value);
+
+  /// Yeni etkinliğe eklenen hatırlatıcı (başlangıçtan kaç dakika önce);
+  /// null ise eklenmez.
+  int? defaultReminder({required bool isAllDay}) {
+    final minutes = isAllDay
+        ? _prefs.getInt(_allDayReminderKey) ?? -540
+        : _prefs.getInt(_reminderKey) ?? 30;
+    return minutes == _noReminder ? null : minutes;
+  }
+
+  void setDefaultReminder(int? minutes, {required bool isAllDay}) => _set(
+    isAllDay ? _allDayReminderKey : _reminderKey,
+    minutes ?? _noReminder,
+  );
 
   CalendarViewType? _view(String key) {
     final name = _prefs.getString(key);

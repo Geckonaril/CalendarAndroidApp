@@ -14,23 +14,29 @@ public class EventService
 {
     public static readonly TimeSpan MaxListRange = TimeSpan.FromDays(366);
 
-    private const int MinYear = 1900;
-    private const int MaxYear = 2200;
+    /// <summary>
+    /// Tek bir etkinliğin en uzun süresi. Yanlış yıl seçimi gibi
+    /// hataları yakalar.
+    /// </summary>
+    private static readonly TimeSpan MaxDuration = TimeSpan.FromDays(366);
 
     private const string EventNotFound = "Etkinlik bulunamadı.";
 
     private readonly AppDbContext _db;
     private readonly CalendarService _calendars;
     private readonly RecurrenceService _recurrence;
+    private readonly EventMapper _mapper;
 
     public EventService(
         AppDbContext db,
         CalendarService calendars,
-        RecurrenceService recurrence)
+        RecurrenceService recurrence,
+        EventMapper mapper)
     {
         _db = db;
         _calendars = calendars;
         _recurrence = recurrence;
+        _mapper = mapper;
     }
 
     // ---------------------------------------------------------------
@@ -45,26 +51,14 @@ public class EventService
         DateTime from,
         DateTime to)
     {
-        var fromUtc = ToUtc(from);
-        var toUtc = ToUtc(to);
-
-        if (toUtc <= fromUtc)
-            throw AppException.BadRequest(
-                "Bitiş tarihi başlangıç tarihinden sonra olmalıdır.");
-
-        if (toUtc - fromUtc > MaxListRange)
-            throw AppException.BadRequest(
-                "Tek seferde en fazla 366 günlük aralık listelenebilir.");
-
-        EnsureSupportedYear(fromUtc);
-        EnsureSupportedYear(toUtc);
+        var (fromUtc, toUtc) = RequestDates.Range(from, to, MaxListRange);
 
         // Aralıktan önce bitmiş serileri elemek için kaba bir sınır;
         // kesin hesap RecurrenceService içinde yapılır.
         var seriesLimit = DateOnly.FromDateTime(fromUtc)
             .AddDays(-(int)MaxListRange.TotalDays);
 
-        var items = await UserEvents(userId)
+        var items = await _db.Events.OwnedBy(userId)
             .Where(x => x.StartAtUtc < toUtc)
             .Where(x =>
                 (x.Recurrence == null &&
@@ -77,7 +71,7 @@ public class EventService
         return items
             .SelectMany(item => _recurrence
                 .Expand(item, fromUtc, toUtc)
-                .Select(occurrence => ToResponse(item, occurrence)))
+                .Select(occurrence => _mapper.ToResponse(item, occurrence)))
             .OrderBy(x => x.StartAtUtc)
             .ThenBy(x => x.Id)
             .ToList();
@@ -89,12 +83,12 @@ public class EventService
     /// </summary>
     public async Task<List<EventResponse>> ListAllAsync(int userId)
     {
-        var items = await UserEvents(userId)
+        var items = await _db.Events.OwnedBy(userId)
             .OrderBy(x => x.StartAtUtc)
             .ThenBy(x => x.Id)
             .ToListAsync();
 
-        return items.Select(item => ToResponse(item)).ToList();
+        return items.Select(item => _mapper.ToResponse(item)).ToList();
     }
 
     public async Task<EventResponse> GetAsync(
@@ -102,13 +96,13 @@ public class EventService
         int id,
         DateOnly? occurrenceDate)
     {
-        var item = await UserEvents(userId)
+        var item = await _db.Events.OwnedBy(userId)
             .FirstOrDefaultAsync(x => x.Id == id)
             ?? throw AppException.NotFound(EventNotFound);
 
         return occurrenceDate is { } date
-            ? ToResponse(item, FindOccurrence(item, date))
-            : ToResponse(item);
+            ? _mapper.ToResponse(item, FindOccurrence(item, date))
+            : _mapper.ToResponse(item);
     }
 
     // ---------------------------------------------------------------
@@ -194,7 +188,7 @@ public class EventService
             ParentEventId = series.Id
         };
 
-        Apply(single, values with { Recurrence = null });
+        Apply(single, values with { Recurrence = null }, series);
 
         _db.Events.Add(single);
         await _db.SaveChangesAsync();
@@ -216,7 +210,7 @@ public class EventService
             await _db.Database.BeginTransactionAsync();
 
         var next = new CalendarEvent { CalendarId = series.CalendarId };
-        Apply(next, values);
+        Apply(next, values, series);
 
         if (values.Recurrence is { } rule)
         {
@@ -404,7 +398,7 @@ public class EventService
 
     private Occurrence FindOccurrence(CalendarEvent item, DateOnly date)
     {
-        var occurrence = date.Year is < MinYear or > MaxYear
+        var occurrence = date.Year is < RequestDates.MinYear or > RequestDates.MaxYear
             ? null
             : _recurrence.Find(item, date);
 
@@ -416,16 +410,11 @@ public class EventService
     // ---------------------------------------------------------------
     // Sorgular
 
-    private IQueryable<CalendarEvent> UserEvents(int userId) =>
-        _db.Events
-            .AsNoTracking()
-            .Include(x => x.Calendar)
-            .Include(x => x.Category)
-            .Where(x => x.Calendar.UserId == userId);
-
     private async Task<CalendarEvent> FindTrackedAsync(int userId, int id) =>
-        await _db.Events.FirstOrDefaultAsync(x =>
-            x.Id == id && x.Calendar.UserId == userId)
+        await _db.Events
+            .Include(x => x.Reminders)
+            .FirstOrDefaultAsync(x =>
+                x.Id == id && x.Calendar.UserId == userId)
         ?? throw AppException.NotFound(EventNotFound);
 
     // ---------------------------------------------------------------
@@ -442,22 +431,24 @@ public class EventService
         string? ColorHex,
         int? CalendarId,
         int? CategoryId,
-        RecurrenceRule? Recurrence);
+        RecurrenceRule? Recurrence,
+        List<int>? Reminders);
 
     private async Task<EventValues> ValidateAsync(
         int userId,
         EventRequest request)
     {
         // Boş olmadıkları model doğrulamasında denetlendi.
-        var start = ToUtc(request.StartAtUtc!.Value);
-        var end = ToUtc(request.EndAtUtc!.Value);
-
-        EnsureSupportedYear(start);
-        EnsureSupportedYear(end);
+        var start = RequestDates.ToUtc(request.StartAtUtc!.Value);
+        var end = RequestDates.ToUtc(request.EndAtUtc!.Value);
 
         if (end < start)
             throw AppException.BadRequest(
                 "Bitiş zamanı başlangıç zamanından önce olamaz.");
+
+        if (end - start > MaxDuration)
+            throw AppException.BadRequest(
+                "Etkinlik en fazla bir yıl sürebilir.");
 
         if (request.CalendarId is { } calendarId &&
             !await _db.Calendars.AnyAsync(x =>
@@ -484,7 +475,11 @@ public class EventService
             request.ColorHex?.ToUpperInvariant(),
             request.CalendarId,
             request.CategoryId,
-            BuildRule(request.Recurrence, start, end));
+            BuildRule(request.Recurrence, start, end),
+            request.Reminders is null
+                ? null
+                : ReminderService.Normalize(
+                    request.Reminders, request.IsAllDay));
     }
 
     private RecurrenceRule? BuildRule(
@@ -501,9 +496,9 @@ public class EventService
             throw AppException.BadRequest(
                 "Tekrarın bitiş tarihi, etkinliğin başlangıcından önce olamaz.");
 
-        if (dto.Until?.Year > MaxYear)
+        if (dto.Until?.Year > RequestDates.MaxYear)
             throw AppException.BadRequest(
-                $"Tekrar en geç {MaxYear} yılında bitebilir.");
+                $"Tekrar en geç {RequestDates.MaxYear} yılında bitebilir.");
 
         if (dto.Weekdays.Any(day => day is < 1 or > 7))
             throw AppException.BadRequest(
@@ -539,14 +534,15 @@ public class EventService
         };
     }
 
-    private static void EnsureSupportedYear(DateTime value)
-    {
-        if (value.Year is < MinYear or > MaxYear)
-            throw AppException.BadRequest(
-                $"Tarih {MinYear} ile {MaxYear} yılları arasında olmalıdır.");
-    }
-
-    private static void Apply(CalendarEvent item, EventValues values)
+    /// <summary>
+    /// Değerleri kayda yazar. İstekte hatırlatıcı listesi yoksa
+    /// <paramref name="origin"/> etkinliğindekiler (belirtilmezse kaydın
+    /// kendisindekiler) korunur.
+    /// </summary>
+    private static void Apply(
+        CalendarEvent item,
+        EventValues values,
+        CalendarEvent? origin = null)
     {
         item.Title = values.Title;
         item.Description = values.Description;
@@ -560,64 +556,40 @@ public class EventService
 
         if (values.CalendarId.HasValue)
             item.CalendarId = values.CalendarId.Value;
-    }
 
-    // ---------------------------------------------------------------
-    // Dönüşümler
-
-    private EventResponse ToResponse(
-        CalendarEvent item,
-        Occurrence? occurrence = null)
-    {
-        var date = occurrence?.Date
-            ?? _recurrence.LocalDate(item.StartAtUtc);
-
-        return new EventResponse(
-            item.Id,
-            item.Title,
-            item.Description,
-            item.Location,
-            occurrence?.StartAtUtc ?? item.StartAtUtc,
-            occurrence?.EndAtUtc ?? item.EndAtUtc,
-            item.IsAllDay,
-            item.ColorHex,
-            item.CalendarId,
-            item.Calendar.Name,
-            item.Calendar.ColorHex,
-            item.CategoryId,
-            item.Category?.Name,
-            item.Category?.ColorHex,
-            item.Category?.IconKey,
-            ToDto(item.Recurrence),
-            item.Recurrence is null ? null : date);
-    }
-
-    private static RecurrenceDto? ToDto(RecurrenceRule? rule)
-    {
-        if (rule is null)
-            return null;
-
-        return new RecurrenceDto
-        {
-            Frequency = rule.Frequency,
-            Interval = rule.Interval,
-            Weekdays = Enumerable.Range(1, 7)
-                .Where(day => (rule.WeekdayMask & (1 << (day - 1))) != 0)
-                .ToList(),
-            Until = rule.Until
-        };
+        ApplyReminders(item, values, (origin ?? item).Reminders);
     }
 
     /// <summary>
-    /// PostgreSQL "timestamp with time zone" sütunu yalnızca UTC kabul eder.
-    /// Saat dilimi belirtilmemiş tarihler UTC kabul edilir.
+    /// Yalnızca farkı uygular: süren hatırlatıcılar kimliklerini ve
+    /// açık/kapalı durumlarını korur.
     /// </summary>
-    private static DateTime ToUtc(DateTime value) => value.Kind switch
+    private static void ApplyReminders(
+        CalendarEvent item,
+        EventValues values,
+        List<Reminder> origin)
     {
-        DateTimeKind.Utc => value,
-        DateTimeKind.Local => value.ToUniversalTime(),
-        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
-    };
+        var isEnabled = origin.ToDictionary(
+            x => x.MinutesBefore, x => x.IsEnabled);
+
+        // Tüm günden saatliye geçince "aynı gün 09.00" gibi
+        // hatırlatmaların karşılığı kalmaz.
+        var minutes = values.Reminders ?? isEnabled.Keys
+            .Where(x => values.IsAllDay || x >= 0)
+            .ToList();
+
+        item.Reminders.RemoveAll(x => !minutes.Contains(x.MinutesBefore));
+
+        var missing = minutes
+            .Except(item.Reminders.Select(x => x.MinutesBefore))
+            .ToList();
+
+        item.Reminders.AddRange(missing.Select(x => new Reminder
+        {
+            MinutesBefore = x,
+            IsEnabled = isEnabled.GetValueOrDefault(x, true)
+        }));
+    }
 
     private static string? NullIfEmpty(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();

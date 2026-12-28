@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../models/event_reminder.dart';
 import '../state/settings_controller.dart';
 import '../state/view_controller.dart';
 import '../theme/app_colors.dart';
 import '../utils/dates.dart';
 import '../widgets/common.dart';
+import '../widgets/notification_banner.dart';
 
 /// Görünüm ve etkinlik tercihleri. Değişiklikler anında uygulanır.
 class SettingsScreen extends StatelessWidget {
@@ -19,7 +21,9 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final settings = AppScope.of(context).settings;
+    final scope = AppScope.of(context);
+    final settings = scope.settings;
+    final reminders = scope.reminders;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Ayarlar')),
@@ -119,11 +123,76 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const SectionLabel(
+              'Bildirimler',
+              padding: EdgeInsets.fromLTRB(8, 24, 8, 8),
+            ),
+            if (settings.notificationsEnabled)
+              const NotificationBanner(margin: EdgeInsets.only(bottom: 8)),
+            GroupCard(
+              dividerIndent: 16,
+              children: [
+                SwitchListTile(
+                  title: const Text('Etkinlik bildirimleri'),
+                  subtitle: Text(
+                    'Bu telefonda hatırlatıcıları göster',
+                    style: context.text.bodySmall?.copyWith(
+                      color: context.colors.muted,
+                    ),
+                  ),
+                  value: settings.notificationsEnabled,
+                  onChanged: reminders.setNotificationsEnabled,
+                ),
+                for (final isAllDay in const [false, true])
+                  _ChoiceTile<int?>(
+                    title: isAllDay
+                        ? 'Tüm gün hatırlatıcısı'
+                        : 'Varsayılan hatırlatıcı',
+                    value: settings.defaultReminder(isAllDay: isAllDay),
+                    options: [
+                      null,
+                      ...ReminderTimes.presets(isAllDay: isAllDay),
+                    ],
+                    labelOf: (minutes) => minutes == null
+                        ? 'Yok'
+                        : ReminderTimes.label(minutes, isAllDay: isAllDay),
+                    onChanged: (minutes) => settings.setDefaultReminder(
+                      minutes,
+                      isAllDay: isAllDay,
+                    ),
+                  ),
+                ListTile(
+                  title: const Text('Deneme bildirimi gönder'),
+                  enabled: settings.notificationsEnabled,
+                  onTap: () => _sendSample(context),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+              child: Text(
+                'Bildirimler gelmiyorsa telefonun ayarlarında Takvim+ için '
+                'otomatik başlatmayı aç ve pil kısıtlamasını kaldır '
+                '(Xiaomi, Huawei ve benzeri telefonlarda gerekir).',
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.muted,
+                  height: 1.4,
+                ),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// İzin yoksa önce ister; bildirimin görünümü hemen denenebilir.
+Future<void> _sendSample(BuildContext context) async {
+  final reminders = AppScope.of(context).reminders;
+
+  if (!reminders.isAllowed) await reminders.unblock();
+  if (reminders.isAllowed) await reminders.showSample();
 }
 
 /// Seçili değeri gösteren, dokununca seçenekleri açan satır.

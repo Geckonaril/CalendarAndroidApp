@@ -10,6 +10,8 @@ import 'package:takvim_mobile/app.dart';
 import 'package:takvim_mobile/state/settings_controller.dart';
 import 'package:takvim_mobile/utils/dates.dart';
 
+import 'fake_notifications.dart';
+
 /// Testlerde gerçek API'nin yerine geçen, bellekte çalışan sunucu.
 /// Tekrarlayan serileri açmaz; testler gerekli tekrarları kendisi ekler.
 class FakeApi {
@@ -74,6 +76,8 @@ class FakeApi {
     int spanDays = 1,
     int calendarId = 1,
     String? location,
+    int? categoryId,
+    List<int> reminders = const [],
     Map<String, dynamic>? recurrence,
   }) {
     final id = _nextId++;
@@ -96,8 +100,9 @@ class FakeApi {
         'isAllDay': isAllDay,
         'colorHex': null,
         'calendarId': calendarId,
-        'categoryId': null,
+        'categoryId': categoryId,
         'recurrence': recurrence,
+        'reminders': [for (final minutes in reminders) _reminder(id, minutes)],
         'occurrenceDate': recurrence == null
             ? null
             : date.toIso8601String().substring(0, 10),
@@ -105,6 +110,13 @@ class FakeApi {
     );
     return id;
   }
+
+  Map<String, dynamic> _reminder(int eventId, int minutes) => {
+    'id': _nextId++,
+    'eventId': eventId,
+    'minutesBefore': minutes,
+    'isEnabled': true,
+  };
 
   /// Takvim ve kategori bilgilerini API gibi etkinliğe ekler.
   Map<String, dynamic> _complete(Map<String, dynamic> event) {
@@ -157,6 +169,13 @@ class FakeApi {
       ('PUT', '/calendars/visibility') => _setVisibility(request),
       ('GET', '/categories') => _json(categories),
       ('GET', '/events') => _listEvents(request.url.queryParameters),
+      ('GET', '/events/search') => _search(request.url),
+      ('GET', '/reminders') => _listReminders(request.url.queryParameters),
+      ('PUT', _) when path.startsWith('/reminders/') => _updateReminder(
+        id!,
+        request,
+      ),
+      ('GET', _) when path.startsWith('/events/') => _getEvent(id!),
       ('POST', '/events') => _createEvent(request),
       ('PUT', _) when path.startsWith('/events/') => _updateEvent(id!, request),
       ('DELETE', _) when path.startsWith('/events/') => _deleteEvent(id!),
@@ -220,10 +239,14 @@ class FakeApi {
   }
 
   http.Response _createEvent(http.Request request) {
+    final id = _nextId++;
+    final body = bodyOf(request);
+
     final event = _complete({
-      ...bodyOf(request),
-      'id': _nextId++,
+      ...body,
+      'id': id,
       'occurrenceDate': null,
+      'reminders': _remindersFrom(id, body, const []),
     });
     events.add(event);
     return _json(event, 201);
@@ -233,8 +256,116 @@ class FakeApi {
     final index = events.indexWhere((e) => e['id'] == id);
     if (index == -1) return _json({'message': 'Etkinlik bulunamadı.'}, 404);
 
-    events[index] = _complete({...events[index], ...bodyOf(request)});
+    final body = bodyOf(request);
+    events[index] = _complete({
+      ...events[index],
+      ...body,
+      'reminders': _remindersFrom(id, body, events[index]['reminders'] as List),
+    });
     return _json(events[index]);
+  }
+
+  /// İstekte liste yoksa eski hatırlatıcılar korunur.
+  List<dynamic> _remindersFrom(
+    int eventId,
+    Map<String, dynamic> body,
+    List<dynamic> current,
+  ) => switch (body['reminders']) {
+    final List<dynamic> minutes => [
+      for (final m in minutes) _reminder(eventId, m as int),
+    ],
+    _ => current,
+  };
+
+  http.Response _getEvent(int id) {
+    final event = events.where((e) => e['id'] == id).firstOrNull;
+    return event == null
+        ? _json({'message': 'Etkinlik bulunamadı.'}, 404)
+        : _json(event);
+  }
+
+  /// Gerçek API gibi filtreler; metin araması yalnızca başlığa bakar.
+  http.Response _search(Uri url) {
+    final query = url.queryParameters;
+    final calendarIds = url.queryParametersAll['calendarId'];
+    final now = DateTime.now();
+
+    final matches = events.where(
+      (e) =>
+          (e['title'] as String).toLowerCase().contains(
+            (query['q'] ?? '').toLowerCase(),
+          ) &&
+          (calendarIds?.contains('${e['calendarId']}') ?? true) &&
+          (query['hasReminder'] != 'true' ||
+              (e['reminders'] as List).isNotEmpty),
+    );
+
+    DateTime startOf(Map<String, dynamic> e) =>
+        DateTime.parse(e['startAtUtc'] as String);
+    bool isPast(Map<String, dynamic> e) =>
+        !DateTime.parse(e['endAtUtc'] as String).isAfter(now);
+
+    final past = matches.where(isPast).toList()
+      ..sort((a, b) => startOf(b).compareTo(startOf(a)));
+    final upcoming = matches.where((e) => !isPast(e)).toList()
+      ..sort((a, b) => startOf(a).compareTo(startOf(b)));
+
+    final page = int.parse(query['page']!);
+    final size = int.parse(query['pageSize']!);
+
+    return _json({
+      'items': (query['period'] == 'Past' ? past : upcoming)
+          .skip((page - 1) * size)
+          .take(size)
+          .toList(),
+      'page': page,
+      'pageSize': size,
+      'upcomingCount': upcoming.length,
+      'pastCount': past.length,
+    });
+  }
+
+  http.Response _listReminders(Map<String, String> query) {
+    final from = DateTime.parse(query['from']!);
+    final to = DateTime.parse(query['to']!);
+
+    final occurrences = [
+      for (final event in events)
+        for (final reminder in event['reminders'] as List)
+          {
+            'reminderId': reminder['id'],
+            'minutesBefore': reminder['minutesBefore'],
+            'isEnabled': reminder['isEnabled'],
+            'remindAtUtc': DateTime.parse(event['startAtUtc'] as String)
+                .subtract(Duration(minutes: reminder['minutesBefore'] as int))
+                .toIso8601String(),
+            'event': event,
+          },
+    ];
+
+    return _json(
+      [
+        for (final item in occurrences)
+          if (DateTime.parse(item['remindAtUtc'] as String) case final at
+              when !at.isBefore(from) && at.isBefore(to))
+            item,
+      ]..sort(
+        (a, b) =>
+            (a['remindAtUtc'] as String).compareTo(b['remindAtUtc'] as String),
+      ),
+    );
+  }
+
+  http.Response _updateReminder(int id, http.Request request) {
+    for (final event in events) {
+      for (final reminder in event['reminders'] as List) {
+        if (reminder['id'] == id) {
+          (reminder as Map).addAll(bodyOf(request));
+          return _json(reminder);
+        }
+      }
+    }
+    return _json({'message': 'Hatırlatıcı bulunamadı.'}, 404);
   }
 
   http.Response _deleteEvent(int id) {
@@ -255,6 +386,7 @@ Future<SettingsController> pumpApp(
   WidgetTester tester,
   FakeApi api, {
   bool signedIn = true,
+  FakeNotifications? notifications,
   Size size = const Size(411, 914),
   Map<String, Object> preferences = const {},
 }) async {
@@ -271,7 +403,11 @@ Future<SettingsController> pumpApp(
   final settings = await SettingsController.load();
 
   await tester.pumpWidget(
-    TakvimApp(settings: settings, httpClient: api.client),
+    TakvimApp(
+      settings: settings,
+      httpClient: api.client,
+      notifications: notifications ?? FakeNotifications(),
+    ),
   );
   await tester.pumpAndSettle();
   return settings;

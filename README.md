@@ -10,7 +10,8 @@ Flutter ile geliştirilen Android takvim uygulaması.
 
 Kullanıcılar etkinliklerini gün, hafta, ay, yıl ve ajanda
 görünümlerinde takip edebilir; birden çok takvim ve kategoriyle
-düzenleyebilir, tekrarlayan etkinlikler oluşturabilir.
+düzenleyebilir, tekrarlayan etkinlikler oluşturabilir, etkinliklerinde
+arama yapabilir ve başlamadan önce bildirim alabilir.
 
 ## Kullanılan Teknolojiler
 
@@ -20,7 +21,8 @@ düzenleyebilir, tekrarlayan etkinlikler oluşturabilir.
 - Entity Framework Core
 - Swagger / OpenAPI
 - Flutter paketleri: `http`, `table_calendar`, `intl`,
-  `flutter_secure_storage`, `shared_preferences`
+  `flutter_secure_storage`, `shared_preferences`,
+  `flutter_local_notifications`
 
 ## Klasör Yapısı
 
@@ -164,4 +166,34 @@ API başka bir adresteyse kod değiştirmeden verilebilir:
 - Ayarlar: tema, açılış görünümü, haftanın ilk günü, hafta numaraları, resmî tatiller ve varsayılan etkinlik süresi.
 - Sahte API ile çalışan arayüz testleri ve yerleşim/tarih birim testleri yazıldı.
 
-**Sonraki Hafta:** Etkinlik arama ve filtreleme, hatırlatıcı kayıtlarının API üzerinden yönetilmesi, tarih ve saat doğrulamaları.
+### Hafta 6 — Arama, Hatırlatıcılar ve Bildirimler
+
+**Web API**
+
+- Arama ve hatırlatıcı yönetimi için yeni uç noktalar geliştirildi:
+
+  | Metot | Uç nokta | Açıklama |
+  |---|---|---|
+  | GET | `/api/events/search` | Etkinliklerde arar, filtreler ve sayfalar |
+  | GET | `/api/reminders?from=&to=` | Aralıkta gerçekleşecek hatırlatmaları kesin zamanlarıyla listeler |
+  | GET, POST | `/api/events/{id}/reminders` | Etkinliğin hatırlatıcılarını listeler / hatırlatıcı ekler |
+  | GET, PUT, DELETE | `/api/reminders/{id}` | Tek hatırlatıcıyı getirir, değiştirir (açma/kapatma dahil), siler |
+
+- Arama; metin, takvim, kategori, tarih aralığı, hatırlatıcı ve tekrar ölçütlerini birlikte uygular. Türkçe karakterler ve büyük/küçük harf fark etmez ("ogrenci" araması "Öğrenci" kaydını bulur). Seriler tek kayıt olarak, en yakın tekrarlarıyla döner.
+- Hatırlatıcı zamanı sabit bir an yerine "başlangıçtan kaç dakika önce" olarak tutulur; böylece serinin her tekrarında geçerlidir ve etkinlik taşınınca kendiliğinden doğru kalır. `AddRelativeReminders` migration'ı eski kayıtları yeni biçime çevirir.
+- Etkinlik kaydedilirken hatırlatıcılar da aynı istekte (`reminders`) gönderilebilir. "Yalnızca bu" veya "bu ve sonrakiler" ile ayrılan etkinlikler serinin hatırlatıcılarını taşır.
+- Tarih ve saat doğrulamaları genişletildi: desteklenen yıl aralığı, en uzun etkinlik süresi (bir yıl), ters veya çok uzun sorgu aralıkları, hatırlatma sınırları (en fazla 4 hafta önce, etkinlik başına 5 adet) ve geçersiz parametreler için Türkçe mesajlar.
+
+**Flutter**
+
+- **Etkinliklerim ekranı:** kullanıcının tüm etkinlikleri yaklaşan/geçmiş olarak listelenir; yazdıkça arama, tarih, takvim ve kategori filtreleri, kaydırdıkça yüklenen sayfalar.
+- **Bildirim sistemi:** hatırlatıcılar telefonda tam zamanlı alarm olarak kurulur; uygulama kapalıyken, internet yokken ve telefon yeniden başladıktan sonra da gelir. Bildirime dokununca etkinlik açılır, "10 dk ertele" düğmesiyle ertelenir.
+- Etkinlikler her değiştiğinde telefondaki bildirimler API ile eşitlenir (önümüzdeki 60 gün, en fazla 200 bildirim); çıkış yapılınca kaldırılır.
+- Etkinlik formuna hazır ve özel hatırlatıcılar eklendi; tüm gün etkinliklerinde "1 gün önce 09:00" gibi saatli seçenekler sunulur.
+- **Hatırlatıcılar ekranı:** yaklaşan hatırlatmalar listelenir, tek dokunuşla kapatılıp açılır.
+- Formda bitişin başlangıçtan önce olması, çok uzun süre ve tekrar aralığını aşan etkinlikler engellenir; aynı saatte başka etkinlik varsa veya tarih geçmişse bilgi verilir.
+- Ayarlar: bildirimleri açma/kapatma, varsayılan hatırlatıcılar ve deneme bildirimi.
+
+> Xiaomi, Huawei gibi bazı telefonlar arka plandaki uygulamaları kısıtlar. Bildirim gelmiyorsa telefonun ayarlarında Takvim+ için otomatik başlatma açılmalı ve pil kısıtlaması kaldırılmalıdır.
+
+**Sonraki Hafta:** Yönetici rolüne özel mobil ekranlar, kullanıcı ve içerik yönetimi, rol bazlı yetkilendirme kontrolleri.

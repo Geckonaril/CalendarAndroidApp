@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../models/calendar_event.dart';
 import '../models/event_category.dart';
+import '../models/event_reminder.dart';
 import '../models/recurrence_rule.dart';
 import '../models/user_calendar.dart';
 import '../services/api_client.dart';
@@ -17,7 +19,9 @@ import '../widgets/calendar_form.dart';
 import '../widgets/category_form.dart';
 import '../widgets/common.dart';
 import '../widgets/event_actions.dart';
+import '../widgets/notification_banner.dart';
 import '../widgets/recurrence_picker.dart';
+import '../widgets/reminder_picker.dart';
 
 /// Etkinlik oluşturma ve düzenleme ekranı.
 /// Kaydedilirse etkinliğin son hâliyle, vazgeçilirse null ile kapanır.
@@ -64,6 +68,17 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
   late int? _categoryId;
   late String? _colorHex;
 
+  /// Başlangıçtan kaç dakika önce hatırlatılacağı; sıralıdır.
+  late List<int> _reminders;
+
+  /// "Tüm gün" açılıp kapanınca diğer durumun hatırlatıcıları burada
+  /// bekler; geri dönüldüğünde seçim kaybolmaz.
+  List<int>? _otherReminders;
+
+  /// Seçilen saatte zaten var olan etkinlikler.
+  List<CalendarEvent> _conflicts = const [];
+  Timer? _conflictTimer;
+
   /// Kaydedilmemiş değişiklik olup olmadığını anlamak için ilk hâl.
   late final String _initialState;
 
@@ -96,16 +111,21 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
     _calendarId = event?.calendarId ?? _store.defaultCalendar?.id;
     _categoryId = event?.categoryId;
     _colorHex = event?.colorHex;
+    _reminders = event == null
+        ? _defaultReminders()
+        : [for (final reminder in event.reminders) reminder.minutesBefore];
 
     _initialState = _describeState();
 
     for (final controller in [_title, _location, _description]) {
       controller.addListener(_checkDirty);
     }
+    _checkConflicts();
   }
 
   @override
   void dispose() {
+    _conflictTimer?.cancel();
     _title.dispose();
     _location.dispose();
     _description.dispose();
@@ -120,6 +140,10 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
 
     return DateTime(day.year, day.month, day.day, hour);
   }
+
+  List<int> _defaultReminders() => [
+    ?AppScope.of(context).settings.defaultReminder(isAllDay: _isAllDay),
+  ];
 
   // ---------------------------------------------------------------
   // Form durumu
@@ -146,7 +170,8 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
     );
   }
 
-  String _describeState() => jsonEncode(_buildEvent().toRequestJson());
+  String _describeState() =>
+      jsonEncode(_buildEvent().toRequestJson(reminders: _reminders));
 
   void _checkDirty() {
     final isDirty = _describeState() != _initialState;
@@ -158,9 +183,30 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
     _checkDirty();
   }
 
-  bool get _isRangeValid => _isAllDay
-      ? !Dates.dateOnly(_end).isBefore(Dates.dateOnly(_start))
-      : !_end.isBefore(_start);
+  static const _maxDuration = Duration(days: 366);
+
+  /// Tarih ve saatlerdeki hata; API'deki kurallarla aynıdır.
+  String? get _scheduleError {
+    final event = _buildEvent();
+
+    if (event.end.isBefore(event.start)) {
+      return 'Bitiş, başlangıçtan önce olamaz.';
+    }
+    if (event.duration > _maxDuration) {
+      return 'Etkinlik en fazla bir yıl sürebilir.';
+    }
+    if (_recurrence case final rule?
+        when event.duration > rule.shortestPeriod) {
+      return 'Etkinlik, tekrar aralığından uzun olamaz.';
+    }
+    return null;
+  }
+
+  /// Hata olmayan ama kullanıcının fark etmesi gereken durum.
+  String? get _scheduleNote =>
+      widget.isNew && _recurrence == null && _buildEvent().isPast
+      ? 'Bu etkinlik geçmiş bir tarihte.'
+      : null;
 
   UserCalendar? get _calendar => _store.calendars
       .where((calendar) => calendar.id == _calendarId)
@@ -194,7 +240,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
       current.hour,
       current.minute,
     );
-    _update(() => isStart ? _moveStart(value) : _end = value);
+    _updateSchedule(() => isStart ? _moveStart(value) : _end = value);
   }
 
   Future<void> _pickTime({required bool isStart}) async {
@@ -213,7 +259,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
       picked.hour,
       picked.minute,
     );
-    _update(() => isStart ? _moveStart(value) : _end = value);
+    _updateSchedule(() => isStart ? _moveStart(value) : _end = value);
   }
 
   /// Başlangıç değişince etkinliğin süresi korunur.
@@ -234,8 +280,47 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
     _start = value;
   }
 
-  void _setAllDay(bool value) => _update(() {
+  /// Tarih ve saat seçimi durulduktan kısa süre sonra, aynı saatteki
+  /// diğer etkinlikleri arar. Bağlantı yoksa uyarı gösterilmez.
+  void _checkConflicts() {
+    _conflictTimer?.cancel();
+
+    if (_isAllDay || _scheduleError != null || !_end.isAfter(_start)) {
+      if (_conflicts.isNotEmpty) setState(() => _conflicts = const []);
+      return;
+    }
+
+    final (start, end) = (_start, _end);
+
+    _conflictTimer = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final conflicts = await _store.findConflicts(
+          start,
+          end,
+          exceptId: widget.isNew ? null : widget.event!.id,
+        );
+        if (!mounted || start != _start || end != _end) return;
+        setState(() => _conflicts = conflicts);
+      } on ApiException {
+        // Yalnızca bilgi amaçlıdır.
+      }
+    });
+  }
+
+  void _updateSchedule(VoidCallback change) {
+    _update(change);
+    _checkConflicts();
+  }
+
+  void _setAllDay(bool value) => _updateSchedule(() {
     _isAllDay = value;
+
+    // "30 dakika önce" tüm gün etkinliğinde anlamsızdır; her durumun
+    // hatırlatıcıları ayrı tutulur. Hatırlatıcı istenmediyse eklenmez.
+    final previous = _reminders;
+    _reminders =
+        _otherReminders ?? (previous.isEmpty ? [] : _defaultReminders());
+    _otherReminders = previous;
 
     // Tüm gün etkinliğinden dönünce gece yarısı yerine makul bir saat.
     if (!value && _start.hour == 0 && _end.hour == 23) {
@@ -301,7 +386,12 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
   // Kaydetme ve çıkış
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate() || !_isRangeValid) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    if (_scheduleError case final error?) {
+      showMessage(context, error);
+      return;
+    }
 
     FocusScope.of(context).unfocus();
 
@@ -327,8 +417,13 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
         event,
         original: original,
         scope: scope,
+        reminders: _reminders,
       );
       if (!mounted) return;
+
+      if (_reminders.isNotEmpty) {
+        unawaited(AppScope.of(context).reminders.askPermissionOnce());
+      }
 
       _showSavedMessage(saved);
       Navigator.of(context).pop(saved);
@@ -422,6 +517,8 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
                 const SizedBox(height: 12),
                 _buildSchedule(),
                 const SizedBox(height: 12),
+                _buildReminders(),
+                const SizedBox(height: 12),
                 _buildOrganization(),
                 const SizedBox(height: 12),
                 _buildDetails(),
@@ -475,6 +572,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
 
   Widget _buildSchedule() {
     final recurrence = _recurrence;
+    final error = _scheduleError;
 
     return GroupCard(
       children: [
@@ -501,20 +599,17 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
                 label: 'Bitiş',
                 value: _end,
                 showTime: !_isAllDay,
-                isInvalid: !_isRangeValid,
+                isInvalid: error != null,
                 onDateTap: () => _pickDate(isStart: false),
                 onTimeTap: () => _pickTime(isStart: false),
               ),
-              if (!_isRangeValid)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Bitiş, başlangıçtan önce olamaz.',
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.scheme.error,
-                    ),
-                  ),
-                ),
+              if (error != null)
+                _ScheduleHint(error, isError: true)
+              else ...[
+                if (_scheduleNote case final note?) _ScheduleHint(note),
+                if (_conflicts.isNotEmpty)
+                  _ScheduleHint(_describeConflicts(_conflicts)),
+              ],
             ],
           ),
         ),
@@ -550,6 +645,86 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
       ],
     );
   }
+
+  /// "Aynı saatte: Vize (10:00 – 11:00) ve 2 etkinlik daha"
+  static String _describeConflicts(List<CalendarEvent> conflicts) {
+    final first = conflicts.first;
+    final others = conflicts.length - 1;
+
+    return 'Aynı saatte: ${first.title} '
+        '(${Dates.time(first.start)} – ${Dates.time(first.end)})'
+        '${others > 0 ? ' ve $others etkinlik daha' : ''}';
+  }
+
+  // ---------------------------------------------------------------
+  // Hatırlatıcılar
+
+  Future<void> _addReminder() async {
+    FocusScope.of(context).unfocus();
+
+    final minutes = await showReminderPicker(
+      context,
+      isAllDay: _isAllDay,
+      taken: _reminders.toSet(),
+    );
+    if (minutes == null) return;
+
+    _update(() => _reminders = [..._reminders, minutes]..sort());
+  }
+
+  void _removeReminder(int minutes) => _update(
+    () => _reminders = [
+      for (final other in _reminders)
+        if (other != minutes) other,
+    ],
+  );
+
+  /// Bildirimi gelmeyecek hatırlatıcının nedeni.
+  String? _reminderNote(int minutes) {
+    final isDisabled =
+        !widget.isNew &&
+        widget.event!.reminders.any(
+          (r) => r.minutesBefore == minutes && !r.isEnabled,
+        );
+    if (isDisabled) return 'Kapalı';
+
+    final remindAt = _buildEvent().start.subtract(Duration(minutes: minutes));
+    return _recurrence == null && remindAt.isBefore(DateTime.now())
+        ? 'Zamanı geçti, bildirim gelmez'
+        : null;
+  }
+
+  Widget _buildReminders() => Column(
+    children: [
+      GroupCard(
+        children: [
+          for (final minutes in _reminders)
+            ListTile(
+              key: ValueKey(minutes),
+              leading: const Icon(Icons.notifications_none_rounded),
+              title: Text(ReminderTimes.label(minutes, isAllDay: _isAllDay)),
+              subtitle: switch (_reminderNote(minutes)) {
+                final note? => Text(note),
+                null => null,
+              },
+              trailing: IconButton(
+                tooltip: 'Hatırlatıcıyı kaldır',
+                onPressed: () => _removeReminder(minutes),
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+            ),
+          if (_reminders.length < ReminderTimes.maxPerEvent)
+            ListTile(
+              leading: const Icon(Icons.add_alert_outlined),
+              title: const Text('Hatırlatıcı ekle'),
+              onTap: _addReminder,
+            ),
+        ],
+      ),
+      if (_reminders.isNotEmpty)
+        const NotificationBanner(margin: EdgeInsets.only(top: 8)),
+    ],
+  );
 
   Widget _buildOrganization() {
     final calendar = _calendar;
@@ -671,6 +846,47 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
     focusedErrorBorder: InputBorder.none,
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
   );
+}
+
+/// Tarih ve saatlerin altındaki hata veya bilgi satırı.
+class _ScheduleHint extends StatelessWidget {
+  final String text;
+  final bool isError;
+
+  const _ScheduleHint(this.text, {this.isError = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isError ? context.scheme.error : context.colors.muted;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1, right: 6),
+              child: Icon(
+                isError
+                    ? Icons.error_outline_rounded
+                    : Icons.info_outline_rounded,
+                size: 16,
+                color: color,
+              ),
+            ),
+            Expanded(
+              child: Text(
+                text,
+                style: context.text.bodySmall?.copyWith(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Simgesi ilk satırla hizalı duran metin alanı.

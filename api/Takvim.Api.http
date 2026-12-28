@@ -144,3 +144,45 @@ Authorization: Bearer {{token}}
 ### Bu ve sonraki tekrarları sil
 DELETE {{host}}/api/events/2?scope=Following&occurrenceDate=2027-01-11
 Authorization: Bearer {{token}}
+
+### Etkinliklerde ara (dönem: Upcoming veya Past)
+GET {{host}}/api/events/search?q=ogrenci&period=Upcoming&page=1&pageSize=30
+Authorization: Bearer {{token}}
+
+### Filtrele: iki takvim, tarih aralığı, yalnızca hatırlatıcılı olanlar
+GET {{host}}/api/events/search?calendarId=1&calendarId=2&from=2027-01-01T00:00:00Z&to=2027-02-01T00:00:00Z&hasReminder=true
+Authorization: Bearer {{token}}
+
+# ---------------------------------------------------------------
+# Hatırlatıcılar
+
+### Aralıkta gerçekleşecek hatırlatmalar
+GET {{host}}/api/reminders?from=2027-01-01T00:00:00Z&to=2027-02-01T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Etkinliğin hatırlatıcıları
+GET {{host}}/api/events/1/reminders
+Authorization: Bearer {{token}}
+
+### Hatırlatıcı ekle: 30 dakika önce
+POST {{host}}/api/events/1/reminders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "minutesBefore": 30
+}
+
+### Hatırlatıcıyı kapat (silmeden)
+PUT {{host}}/api/reminders/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "minutesBefore": 30,
+  "isEnabled": false
+}
+
+### Hatırlatıcıyı sil
+DELETE {{host}}/api/reminders/1
+Authorization: Bearer {{token}}

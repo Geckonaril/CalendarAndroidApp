@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../utils/dates.dart';
+import 'event_reminder.dart';
 import 'recurrence_rule.dart';
 
 /// Tekrarlayan etkinliklerde değişikliğin kapsamı.
@@ -46,6 +47,9 @@ class CalendarEvent {
   /// Tekrarın API'deki anahtarı ("2026-12-25"). Olduğu gibi geri gönderilir.
   final String? occurrenceDate;
 
+  /// API'de kayıtlı hatırlatıcılar; başlangıca yakın olan önce.
+  final List<EventReminder> reminders;
+
   /// Yerleşik resmî tatil takvimine ait, değiştirilemeyen kayıt.
   final bool isHoliday;
 
@@ -67,6 +71,7 @@ class CalendarEvent {
     this.categoryIconKey,
     this.recurrence,
     this.occurrenceDate,
+    this.reminders = const [],
     this.isHoliday = false,
   });
 
@@ -93,10 +98,15 @@ class CalendarEvent {
           ? null
           : RecurrenceRule.fromJson(recurrence),
       occurrenceDate: json['occurrenceDate'] as String?,
+      reminders: [
+        for (final item in json['reminders'] as List<dynamic>? ?? const [])
+          EventReminder.fromJson(Map<String, dynamic>.from(item as Map)),
+      ],
     );
   }
 
-  Map<String, dynamic> toRequestJson() => {
+  /// [reminders] verilmezse API mevcut hatırlatıcıları korur.
+  Map<String, dynamic> toRequestJson({List<int>? reminders}) => {
     'title': title,
     'description': description,
     'location': location,
@@ -107,6 +117,7 @@ class CalendarEvent {
     'calendarId': calendarId,
     'categoryId': categoryId,
     'recurrence': recurrence?.toJson(),
+    'reminders': ?reminders,
   };
 
   /// Etkinliği yeni saatlere taşır. Haftalık tekrarda seçili gün de kayar.
@@ -128,10 +139,14 @@ class CalendarEvent {
     categoryIconKey: categoryIconKey,
     recurrence: recurrence?.moveStart(start, newStart),
     occurrenceDate: occurrenceDate,
+    reminders: reminders,
     isHoliday: isHoliday,
   );
 
   bool get isRecurring => recurrence != null;
+
+  /// Bildirim üretecek hatırlatıcısı var mı?
+  bool get hasActiveReminder => reminders.any((r) => r.isEnabled);
 
   /// Aynı serinin tekrarlarını da birbirinden ayıran anahtar.
   String get key => '${id ?? title}@${start.millisecondsSinceEpoch}';

@@ -126,6 +126,39 @@ public class RecurrenceService
             ToUtc(localStart + duration));
     }
 
+    /// <summary>[fromUtc, toUtc) aralığına değen ilk tekrar.</summary>
+    public Occurrence? FindFirst(
+        CalendarEvent item,
+        DateTime fromUtc,
+        DateTime toUtc) =>
+        Expand(item, fromUtc, toUtc).FirstOrDefault();
+
+    /// <summary>
+    /// [fromUtc, toUtc) aralığına değen ve <paramref name="endedByUtc"/>
+    /// anına kadar bitmiş olan son tekrar.
+    /// </summary>
+    public Occurrence? FindLast(
+        CalendarEvent item,
+        DateTime fromUtc,
+        DateTime toUtc,
+        DateTime endedByUtc)
+    {
+        var earliest = item.StartAtUtc > fromUtc ? item.StartAtUtc : fromUtc;
+
+        // Yıllar önce başlamış bir seriyi baştan açmamak için sondan
+        // geriye doğru genişleyen aralıklarda aranır.
+        for (var span = TimeSpan.FromDays(60); ; span *= 8)
+        {
+            var start = toUtc - earliest > span ? toUtc - span : earliest;
+
+            var last = Expand(item, start, toUtc)
+                .LastOrDefault(x => x.EndAtUtc <= endedByUtc);
+
+            if (last is not null || start == earliest)
+                return last;
+        }
+    }
+
     /// <summary>
     /// Bitiş tarihi olan bir seride gösterilecek tekrar kaldı mı?
     /// </summary>

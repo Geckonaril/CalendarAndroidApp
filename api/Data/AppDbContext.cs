@@ -165,6 +165,10 @@ public class AppDbContext : DbContext
                 .WithMany(x => x.Reminders)
                 .HasForeignKey(x => x.EventId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            // Bir etkinlikte aynı an için iki hatırlatıcı olamaz.
+            entity.HasIndex(x => new { x.EventId, x.MinutesBefore })
+                .IsUnique();
         });
     }
 }
