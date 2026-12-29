@@ -9,6 +9,7 @@ import '../theme/app_colors.dart';
 import '../theme/category_icons.dart';
 import '../theme/event_colors.dart';
 import '../utils/dates.dart';
+import '../utils/layout.dart';
 import '../widgets/common.dart';
 import '../widgets/event_card.dart';
 import '../widgets/filter_button.dart';
@@ -215,7 +216,7 @@ class _EventsScreenState extends State<EventsScreen> {
       height: 52,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: context.pagePadding().copyWith(top: 6, bottom: 6),
         children: [
           if (query.hasFilters)
             FilterButton(
@@ -273,7 +274,7 @@ class _EventsScreenState extends State<EventsScreen> {
   }
 
   Widget _buildPeriods() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+    padding: context.pagePadding().copyWith(top: 4, bottom: 8),
     child: SizedBox(
       width: double.infinity,
       child: SegmentedButton<EventPeriod>(

@@ -236,4 +236,32 @@ API başka bir adresteyse kod değiştirmeden verilebilir:
 - Oturum kesildiğinde nedeni (süre dolması, askıya alma, silinme) gösterilir; yetkisi alınan yöneticinin açık yönetim ekranları kapanır.
 - Oturum hatalarının yönetimi `ApiClient` içinde, sayfalı listelerin davranışı `PagedSearch` içinde toplandı.
 
-**Sonraki Hafta:** Farklı ekran boyutlarına uyumun iyileştirilmesi, bağlantı ve hata durumlarının test edilmesi, performans değerlendirmesi.
+### Hafta 8 — Ekran Uyumu, Hata Durumları ve Performans
+
+**Ekran boyutları**
+
+- Geniş ve yatay ekranlarda (tablet, katlanabilir, döndürülmüş telefon) alt çubuğun yerini yan çubuk alır; takvim alanı kapanmaz.
+- Geniş ekranda ay görünümü ile seçili günün etkinlikleri yan yana gösterilir; yer varsa ızgarada etkinlik başlıkları da yazılır.
+- Form ve listeler geniş ekranda okunur genişlikte ortalanır.
+- Tüm ekranlar 8 boyutta, normal ve büyük yazıyla otomatik testle açılır; taşma olursa test başarısız olur.
+
+**Bağlantı ve hata durumları**
+
+- Bağlantı kopunca uygulama artan aralıklarla kendiliğinden yeniden dener; geri gelince takvim yenilenir. Açılışta API yoksa da aynı şekilde beklenir.
+- Bozuk veya yarım yanıtlar uygulamayı kilitlemez, açıklama gösterilir.
+- Kaydetme yanıtı gecikirse kullanıcı, aynı kaydı iki kez oluşturmaması için uyarılır ve takvim sunucudaki gerçek durumla yenilenir.
+- Veritabanına ulaşılamadığında API `503` ve açıklayıcı mesaj döner.
+
+**Performans** (10.000 etkinlik ve 300 seri içeren test kullanıcısıyla)
+
+  | Ölçüm | Önce | Sonra |
+  |---|---|---|
+  | 3 aylık etkinlik listesinin aktarım boyutu | 13,0 MB | 0,5 MB |
+  | Hatırlatma listesinin aktarım boyutu | 3,8 MB | 0,2 MB |
+  | Uygulamada bir yılın günlerini hazırlama (6.000 etkinlik) | 2,2 sn | 0,2 sn |
+
+- API yanıtları sıkıştırılır; arama, bu veri miktarında yaklaşık 0,1 saniyede tamamlanır.
+- Uygulama etkinlikleri güne göre dizinler; her gün için ayın tamamı taranmaz.
+- Mobil ölçümler bilgisayarda, geliştirme derlemesiyle yapılmıştır; telefondaki süreler farklı olabilir.
+
+**Sonraki Hafta:** Son testler, eksik işlevlerin tamamlanması, kurulum belgelerinin gözden geçirilmesi ve final gösterimi.

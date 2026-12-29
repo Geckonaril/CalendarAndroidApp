@@ -71,6 +71,29 @@ void main() {
     expect(store.eventsOn(newYear).single.title, 'Kahvaltı');
   });
 
+  test('iki aya yayılan etkinlik her gününde bir kez görünür', () async {
+    final lastOfMonth = DateTime(today.year, today.month + 1, 0);
+    api.addEvent(
+      'Gezi',
+      day: Dates.daysBetween(today, lastOfMonth) - 1,
+      isAllDay: true,
+      spanDays: 4,
+    );
+    await watch(today);
+    store.showHolidays = false;
+
+    List<String> titles(int offset) => store
+        .eventsOn(Dates.addDays(lastOfMonth, offset))
+        .map((e) => e.title)
+        .toList();
+
+    expect(titles(-2), isEmpty);
+    for (final offset in [-1, 0, 1, 2]) {
+      expect(titles(offset), ['Gezi'], reason: '$offset');
+    }
+    expect(titles(3), isEmpty);
+  });
+
   test('saati çakışan etkinlikler bulunur', () async {
     final edited = api.addEvent('Düzenlenen', hour: 10);
     api

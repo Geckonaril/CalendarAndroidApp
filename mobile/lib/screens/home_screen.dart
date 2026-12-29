@@ -10,6 +10,7 @@ import '../state/view_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../utils/dates.dart';
+import '../utils/layout.dart';
 import '../views/agenda_view.dart';
 import '../views/month_view.dart';
 import '../views/time_grid_view.dart';
@@ -20,6 +21,7 @@ import '../widgets/event_actions.dart';
 import '../widgets/event_details.dart';
 import '../widgets/home_app_bar.dart';
 import '../widgets/home_bottom_bar.dart';
+import '../widgets/home_side_rail.dart';
 import '../widgets/mini_calendar.dart';
 import 'events_screen.dart';
 import 'year_screen.dart';
@@ -199,39 +201,43 @@ class _HomeScreenState extends State<HomeScreen> {
             resizeToAvoidBottomInset: false,
             onDrawerChanged: (isOpen) => setState(() => _isDrawerOpen = isOpen),
             drawer: const CalendarDrawer(),
-            bottomNavigationBar: HomeBottomBar(
-              selected: _view.type,
-              onSelected: _changeView,
-              onCreate: _createEvent,
-            ),
+            bottomNavigationBar: context.usesSideRail
+                ? null
+                : HomeBottomBar(
+                    selected: _view.type,
+                    onSelected: _changeView,
+                    onCreate: _createEvent,
+                  ),
             body: SafeArea(
               bottom: false,
-              child: Column(
-                children: [
-                  HomeAppBar(
-                    month: _miniMonth ?? _view.focusedDay,
-                    isExpanded: _miniMonth != null,
-                    onTitleTap: _onTitleTap,
-                    onSearch: _openSearch,
-                    onToday: _goToToday,
-                  ),
-                  _StatusStrip(store: _store),
-                  const AnnouncementBanner(),
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    child: _miniMonth == null
-                        ? const SizedBox(width: double.infinity)
-                        : MiniCalendar(
-                            selectedDay: _view.focusedDay,
-                            onDaySelected: _onMiniDaySelected,
-                            onMonthChanged: (month) =>
-                                setState(() => _miniMonth = month),
-                          ),
-                  ),
-                  Expanded(child: _buildView()),
-                ],
+              child: _withSideRail(
+                Column(
+                  children: [
+                    HomeAppBar(
+                      month: _miniMonth ?? _view.focusedDay,
+                      isExpanded: _miniMonth != null,
+                      onTitleTap: _onTitleTap,
+                      onSearch: _openSearch,
+                      onToday: _goToToday,
+                    ),
+                    _StatusStrip(store: _store),
+                    const AnnouncementBanner(),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: _miniMonth == null
+                          ? const SizedBox(width: double.infinity)
+                          : MiniCalendar(
+                              selectedDay: _view.focusedDay,
+                              onDaySelected: _onMiniDaySelected,
+                              onMonthChanged: (month) =>
+                                  setState(() => _miniMonth = month),
+                            ),
+                    ),
+                    Expanded(child: _buildView()),
+                  ],
+                ),
               ),
             ),
           ),
@@ -239,6 +245,19 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _withSideRail(Widget content) => Row(
+    children: [
+      if (context.usesSideRail)
+        HomeSideRail(
+          selected: _view.type,
+          onSelected: _changeView,
+          onCreate: _createEvent,
+        ),
+      // Telefon döndürülünce görünümün durumu korunur.
+      Expanded(key: const ValueKey('content'), child: content),
+    ],
+  );
 
   Widget _buildView() {
     return ListenableBuilder(

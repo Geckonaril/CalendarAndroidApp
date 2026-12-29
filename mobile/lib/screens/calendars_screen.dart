@@ -5,6 +5,7 @@ import '../models/user_calendar.dart';
 import '../state/calendar_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/event_colors.dart';
+import '../utils/layout.dart';
 import '../widgets/calendar_form.dart';
 import '../widgets/common.dart';
 
@@ -74,7 +75,7 @@ class _CalendarsScreenState extends State<CalendarsScreen> {
       body: ListenableBuilder(
         listenable: _store,
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+          padding: context.pagePadding(top: 8, bottom: 100),
           children: [
             GroupCard(
               dividerIndent: 72,

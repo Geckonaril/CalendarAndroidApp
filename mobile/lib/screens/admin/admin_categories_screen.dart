@@ -6,6 +6,7 @@ import '../../services/admin_service.dart';
 import '../../services/api_client.dart';
 import '../../state/calendar_store.dart';
 import '../../theme/app_colors.dart';
+import '../../utils/layout.dart';
 import '../../widgets/category_form.dart';
 import '../../widgets/category_tile.dart';
 import '../../widgets/common.dart';
@@ -103,7 +104,7 @@ class _AdminCategoriesScreenState extends State<AdminCategoriesScreen> {
               },
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+              padding: context.pagePadding(top: 4, bottom: 100),
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),

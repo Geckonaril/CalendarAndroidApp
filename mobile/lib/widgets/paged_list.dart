@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/paged_search.dart';
+import '../utils/layout.dart';
 import 'common.dart';
 
 /// [PagedSearch] sonuçlarını gösterir: kaydırdıkça sonraki sayfayı
@@ -101,12 +102,7 @@ class _PagedListState<T> extends State<PagedList<T>> {
     return ListView.builder(
       controller: _scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(
-        16,
-        0,
-        16,
-        MediaQuery.paddingOf(context).bottom + 24,
-      ),
+      padding: context.pagePadding(),
       itemCount: items.length + (search.hasMore ? 1 : 0),
       itemBuilder: (context, index) => index == items.length
           ? _buildMoreRow()

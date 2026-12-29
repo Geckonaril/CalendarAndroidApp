@@ -6,6 +6,7 @@ import '../../services/admin_service.dart';
 import '../../services/api_client.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/dates.dart';
+import '../../utils/layout.dart';
 import '../../widgets/announcement_form.dart';
 import '../../widgets/common.dart';
 import '../../widgets/user_avatar.dart';
@@ -108,7 +109,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
               },
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+              padding: context.pagePadding(top: 8, bottom: 100),
               children: [
                 for (final item in items)
                   Padding(

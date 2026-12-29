@@ -4,6 +4,7 @@ import '../app_scope.dart';
 import '../models/announcement.dart';
 import '../theme/app_colors.dart';
 import '../utils/dates.dart';
+import '../utils/layout.dart';
 
 /// Ana ekranın üstündeki duyuru. Dokununca tamamı açılır,
 /// kapatılınca bu telefonda bir daha gösterilmez.
@@ -76,7 +77,13 @@ class AnnouncementBanner extends StatelessWidget {
       child: InkWell(
         onTap: () => _open(context, item),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+          // Yatay telefonda takvime yer kalsın diye tek satıra iner.
+          padding: EdgeInsets.fromLTRB(
+            14,
+            context.isShort ? 0 : 8,
+            4,
+            context.isShort ? 0 : 8,
+          ),
           child: Row(
             children: [
               Icon(
@@ -96,19 +103,21 @@ class AnnouncementBanner extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: context.text.titleSmall,
                     ),
-                    Text(
-                      item.message.replaceAll('\n', ' '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.bodySmall?.copyWith(
-                        color: context.colors.muted,
+                    if (!context.isShort)
+                      Text(
+                        item.message.replaceAll('\n', ' '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.text.bodySmall?.copyWith(
+                          color: context.colors.muted,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
               IconButton(
                 tooltip: 'Duyuruyu kapat',
+                visualDensity: context.isShort ? VisualDensity.compact : null,
                 onPressed: onDismiss,
                 icon: const Icon(Icons.close_rounded, size: 20),
               ),

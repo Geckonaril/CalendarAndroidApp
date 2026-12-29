@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -65,6 +66,10 @@ class CalendarStore extends ChangeNotifier {
   final Map<int, List<CalendarEvent>> _months = {};
   final Set<int> _loadingMonths = {};
   final Map<int, List<CalendarEvent>> _dayCache = {};
+
+  /// Ay → gün numarası → o güne değen etkinlikler. Her gün için ayın
+  /// tamamını taramamak için ay başına bir kez hazırlanır.
+  final Map<int, Map<int, List<CalendarEvent>>> _dayIndex = {};
   final List<PendingDelete> _pendingDeletes = [];
 
   /// Görünümün izlediği aylar (iki uç dahil).
@@ -74,6 +79,19 @@ class CalendarStore extends ChangeNotifier {
   int _epoch = 0;
 
   int _eventsVersion = 0;
+
+  /// Bağlantı koptuğunda kendiliğinden yapılan denemelerin aralıkları;
+  /// sonuncusu bağlantı gelene kadar yinelenir.
+  static const _retryDelays = [
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+    Duration(seconds: 20),
+    Duration(seconds: 40),
+  ];
+
+  Timer? _retryTimer;
+  int _retryCount = 0;
+
   bool _showHolidays = true;
   bool _catalogLoaded = false;
   String? _error;
@@ -116,13 +134,33 @@ class CalendarStore extends ChangeNotifier {
   /// Bir günde gösterilecek etkinlikler; sıralıdır.
   List<CalendarEvent> eventsOn(DateTime day) =>
       _dayCache.putIfAbsent(Dates.dayNumber(day), () {
-        final month = _months[Dates.monthIndex(day)] ?? const [];
+        final events =
+            _indexOf(Dates.monthIndex(day))[Dates.dayNumber(day)] ?? const [];
 
         return [
           if (_showHolidays) ...TurkishHolidays.between(day, day),
-          ...month.where((event) => event.occursOn(day) && _isShown(event)),
+          ...events.where(_isShown),
         ]..sort(CalendarEvent.compare);
       });
+
+  Map<int, List<CalendarEvent>> _indexOf(int month) => _dayIndex.putIfAbsent(
+    month,
+    () {
+      final index = <int, List<CalendarEvent>>{};
+      final firstOfMonth = Dates.dayNumber(Dates.monthFromIndex(month));
+      final lastOfMonth = Dates.dayNumber(Dates.monthFromIndex(month + 1)) - 1;
+
+      for (final event in _months[month] ?? const <CalendarEvent>[]) {
+        final first = math.max(Dates.dayNumber(event.firstDay), firstOfMonth);
+        final last = math.min(Dates.dayNumber(event.lastDay), lastOfMonth);
+
+        for (var day = first; day <= last; day++) {
+          index.putIfAbsent(day, () => []).add(event);
+        }
+      }
+      return index;
+    },
+  );
 
   /// Bir gündeki etkinlik sayısı; resmî tatiller sayılmaz.
   int eventCountOn(DateTime day) =>
@@ -173,6 +211,7 @@ class CalendarStore extends ChangeNotifier {
 
   /// Oturum açıldığında veya "Tekrar dene" denildiğinde.
   Future<void> load() async {
+    _retryTimer?.cancel();
     _error = null;
     notifyListeners();
     await Future.wait([_loadCatalog(), _loadMissing()]);
@@ -255,6 +294,7 @@ class CalendarStore extends ChangeNotifier {
       if (replaceAll) _months.clear();
       _months.addAll(loaded);
       _error = null;
+      _stopRetrying();
     });
 
     if (epoch == _epoch) {
@@ -281,6 +321,25 @@ class CalendarStore extends ChangeNotifier {
 
     _error = errorText(error);
     notifyListeners();
+
+    if (error is ConnectionException) _scheduleRetry();
+  }
+
+  /// Bağlantı geri gelince kullanıcı bir şey yapmadan yenilenir.
+  void _scheduleRetry() {
+    if (_retryTimer?.isActive ?? false) return;
+
+    final delay = _retryDelays[_retryCount.clamp(0, _retryDelays.length - 1)];
+    _retryCount++;
+
+    _retryTimer = Timer(delay, () async {
+      await Future.wait([_loadCatalog(), refresh()]);
+    });
+  }
+
+  void _stopRetrying() {
+    _retryTimer?.cancel();
+    _retryCount = 0;
   }
 
   static List<int> _expand((int, int) range) => [
@@ -358,9 +417,17 @@ class CalendarStore extends ChangeNotifier {
     EventScope scope = EventScope.all,
     List<int>? reminders,
   }) async {
-    final saved = event.id == null
-        ? await _eventService.create(event, reminders: reminders)
-        : await _eventService.update(event, scope, reminders: reminders);
+    final CalendarEvent saved;
+
+    try {
+      saved = event.id == null
+          ? await _eventService.create(event, reminders: reminders)
+          : await _eventService.update(event, scope, reminders: reminders);
+    } on ConnectionException catch (error) {
+      // İşlem sunucuda tamamlanmış olabilir; takvim gerçek durumu göstersin.
+      if (error.isTimeout) unawaited(refresh());
+      rethrow;
+    }
 
     // Tek seferlik etkinlik beklemeden gösterilir;
     // serilerin tekrarlarını API hesaplar.
@@ -577,6 +644,7 @@ class CalendarStore extends ChangeNotifier {
   /// Kullanıcı değiştiğinde tüm verileri temizler.
   void reset() {
     _epoch++;
+    _stopRetrying();
     _calendars = const [];
     _categories = const [];
     _catalogLoaded = false;
@@ -588,8 +656,15 @@ class CalendarStore extends ChangeNotifier {
     _changed();
   }
 
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+
   void _changed() {
     _dayCache.clear();
+    _dayIndex.clear();
     notifyListeners();
   }
 }

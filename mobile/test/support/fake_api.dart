@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -60,6 +61,12 @@ class FakeApi {
   final List<http.Request> requests = [];
 
   bool isOffline = false;
+
+  /// Doluysa oturum dışındaki her isteğe bu yanıt verilir.
+  http.Response? brokenResponse;
+
+  /// Kaydetme istekleri işlenir ama yanıtları hiç gelmez.
+  bool losesWriteResponses = false;
   bool isSessionExpired = false;
   int _nextId = 100;
 
@@ -199,6 +206,15 @@ class FakeApi {
         (isSessionExpired ||
             request.headers['Authorization'] != 'Bearer test-token')) {
       return _json({'message': sessionMessage}, 401);
+    }
+
+    if (brokenResponse case final response? when path != '/auth/me') {
+      return response;
+    }
+
+    if (losesWriteResponses && request.method == 'POST') {
+      _createEvent(request);
+      return Completer<http.Response>().future;
     }
 
     if (path.startsWith('/admin/')) return _handleAdmin(request, path);
@@ -506,11 +522,14 @@ Future<SettingsController> pumpApp(
   bool signedIn = true,
   FakeNotifications? notifications,
   Size size = const Size(411, 914),
+  double textScale = 1,
   Map<String, Object> preferences = const {},
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
   FlutterSecureStorage.setMockInitialValues({
     if (signedIn) 'access_token': 'test-token',

@@ -1,4 +1,6 @@
+using System.Net.Sockets;
 using Microsoft.AspNetCore.Diagnostics;
+using Npgsql;
 
 namespace Takvim.Api.Infrastructure;
 
@@ -32,6 +34,13 @@ public sealed class ApiExceptionHandler : IExceptionHandler
             UnauthorizedAccessException =>
                 (StatusCodes.Status401Unauthorized,
                     "Oturum bilgisi okunamadı. Lütfen yeniden giriş yapın."),
+
+            _ when exception.GetBaseException() is SocketException ||
+                exception.GetBaseException() is NpgsqlException
+                    { IsTransient: true } =>
+                (StatusCodes.Status503ServiceUnavailable,
+                    "Veritabanına şu anda ulaşılamıyor. " +
+                    "Biraz sonra yeniden deneyin."),
 
             _ => (StatusCodes.Status500InternalServerError,
                 "Sunucuda beklenmeyen bir hata oluştu.")

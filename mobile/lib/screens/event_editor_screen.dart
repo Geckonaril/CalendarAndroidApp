@@ -15,6 +15,7 @@ import '../theme/app_colors.dart';
 import '../theme/category_icons.dart';
 import '../theme/event_colors.dart';
 import '../utils/dates.dart';
+import '../utils/layout.dart';
 import '../widgets/calendar_form.dart';
 import '../widgets/category_form.dart';
 import '../widgets/common.dart';
@@ -506,12 +507,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
             key: _formKey,
             child: ListView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(
-                16,
-                8,
-                16,
-                MediaQuery.paddingOf(context).bottom + 32,
-              ),
+              padding: context.pagePadding(top: 8, bottom: 32),
               children: [
                 _buildTitle(),
                 const SizedBox(height: 12),

@@ -5,6 +5,7 @@ import '../models/event_reminder.dart';
 import '../state/reminder_store.dart';
 import '../theme/app_colors.dart';
 import '../utils/dates.dart';
+import '../utils/layout.dart';
 import '../widgets/common.dart';
 import '../widgets/event_details.dart';
 import '../widgets/notification_banner.dart';
@@ -32,12 +33,7 @@ class RemindersScreen extends StatelessWidget {
           onRefresh: reminders.sync,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              16,
-              4,
-              16,
-              MediaQuery.paddingOf(context).bottom + 24,
-            ),
+            padding: context.pagePadding(top: 4),
             children: [
               const NotificationBanner(),
               ..._buildList(context, reminders),

@@ -12,10 +12,11 @@ import '../widgets/event_card.dart';
 class DaySheet extends StatelessWidget {
   final DateTime day;
 
-  /// Üstteki tutamaca dokununca ızgara açılır veya kapanır.
-  final VoidCallback onHandleTap;
+  /// Üstteki tutamaca dokununca ızgara açılır veya kapanır. Liste
+  /// ızgaranın yanındaysa null'dır ve tutamaç gösterilmez.
+  final VoidCallback? onHandleTap;
 
-  const DaySheet({super.key, required this.day, required this.onHandleTap});
+  const DaySheet({super.key, required this.day, this.onHandleTap});
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +25,9 @@ class DaySheet extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.sheet,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: onHandleTap == null
+            ? const BorderRadius.only(topLeft: Radius.circular(24))
+            : const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Padding(
         padding: EdgeInsets.only(
@@ -35,7 +38,10 @@ class DaySheet extends StatelessWidget {
           builder: (context, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Handle(onTap: onHandleTap),
+              if (onHandleTap case final onTap?)
+                _Handle(onTap: onTap)
+              else
+                const SizedBox(height: 18),
               _Header(day: day, count: store.eventCountOn(day)),
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
