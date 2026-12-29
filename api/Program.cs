@@ -28,6 +28,11 @@ builder.Services.AddControllers(options =>
         value => $"'{value}' geçerli bir değer değil.");
 });
 
+// Etkinlik listeleri çok yinelenen metin içerir; sıkıştırınca
+// telefona giden veri belirgin biçimde azalır.
+builder.Services.AddResponseCompression(options =>
+    options.EnableForHttps = true);
+
 // Tüm hatalar { "message": "..." } biçiminde döner.
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -123,6 +128,7 @@ builder.Services.AddAuthorizationBuilder()
 
 var app = builder.Build();
 
+app.UseResponseCompression();
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())

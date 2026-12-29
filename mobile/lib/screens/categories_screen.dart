@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../models/event_category.dart';
 import '../state/calendar_store.dart';
+import '../utils/layout.dart';
 import '../widgets/category_form.dart';
 import '../widgets/category_tile.dart';
 import '../widgets/common.dart';
@@ -63,7 +64,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
           final system = _store.categories.where((c) => c.isSystem).toList();
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+            padding: context.pagePadding(bottom: 100),
             children: [
               const SectionLabel(
                 'Kategorilerim',

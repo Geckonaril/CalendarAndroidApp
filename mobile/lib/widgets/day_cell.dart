@@ -19,6 +19,9 @@ class DayCell extends StatelessWidget {
   final bool isOutside;
   final double expansion;
 
+  /// Günün listesi yanda durduğunda seçim, başlıklı ızgarada da görünür.
+  final bool keepSelection;
+
   const DayCell({
     super.key,
     required this.day,
@@ -26,6 +29,7 @@ class DayCell extends StatelessWidget {
     required this.isSelected,
     this.isOutside = false,
     this.expansion = 0,
+    this.keepSelection = false,
   });
 
   @override
@@ -44,19 +48,20 @@ class DayCell extends StatelessWidget {
         : context.scheme.onSurface;
 
     final compactness = 1 - expansion;
+    final selectionOpacity = keepSelection ? 1.0 : compactness;
 
     return Stack(
       fit: StackFit.expand,
       alignment: Alignment.topCenter,
       children: [
-        if (isSelected && compactness > 0)
+        if (isSelected && selectionOpacity > 0)
           Positioned.fill(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: context.colors.selection.withValues(
-                    alpha: compactness,
+                    alpha: selectionOpacity,
                   ),
                   borderRadius: BorderRadius.circular(14),
                 ),

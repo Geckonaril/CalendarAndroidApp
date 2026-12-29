@@ -5,6 +5,7 @@ import '../../models/admin_models.dart';
 import '../../services/admin_service.dart';
 import '../../services/api_client.dart';
 import '../../theme/app_colors.dart';
+import '../../utils/layout.dart';
 import '../../widgets/common.dart';
 import 'admin_announcements_screen.dart';
 import 'admin_categories_screen.dart';
@@ -61,12 +62,7 @@ class _AdminScreenState extends State<AdminScreen> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            16,
-            MediaQuery.paddingOf(context).bottom + 24,
-          ),
+          padding: context.pagePadding(top: 8),
           children: [
             if (stats != null)
               ..._buildContent(stats)

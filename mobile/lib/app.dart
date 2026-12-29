@@ -64,6 +64,11 @@ class _TakvimAppState extends State<TakvimApp> {
   int _syncedEventsVersion = 0;
 
   _SessionStatus _status = _SessionStatus.checking;
+
+  /// Açılışta API'ye ulaşılamadıysa aralıklarla yeniden dener.
+  static const _reconnectInterval = Duration(seconds: 8);
+  Timer? _reconnect;
+
   AppUser? _user;
 
   @override
@@ -109,8 +114,11 @@ class _TakvimAppState extends State<TakvimApp> {
 
   @override
   void dispose() {
+    _reconnect?.cancel();
     _lifecycle.dispose();
-    _store.removeListener(_syncReminders);
+    _store
+      ..removeListener(_syncReminders)
+      ..dispose();
     widget.settings.removeListener(_applySettings);
     super.dispose();
   }
@@ -142,8 +150,10 @@ class _TakvimAppState extends State<TakvimApp> {
   // ---------------------------------------------------------------
   // Oturum
 
-  Future<void> _restoreSession() async {
-    setState(() => _status = _SessionStatus.checking);
+  /// [isAutomatic] denemelerde "ulaşılamıyor" ekranı yerinde kalır.
+  Future<void> _restoreSession({bool isAutomatic = false}) async {
+    _reconnect?.cancel();
+    if (!isAutomatic) setState(() => _status = _SessionStatus.checking);
 
     try {
       final user = await _auth.restoreSession();
@@ -152,6 +162,10 @@ class _TakvimAppState extends State<TakvimApp> {
     } on ApiException {
       if (!mounted) return;
       setState(() => _status = _SessionStatus.unreachable);
+      _reconnect = Timer(
+        _reconnectInterval,
+        () => _restoreSession(isAutomatic: true),
+      );
     }
   }
 

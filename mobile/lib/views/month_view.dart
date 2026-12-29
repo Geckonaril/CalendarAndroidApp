@@ -7,6 +7,7 @@ import '../app_scope.dart';
 import '../state/calendar_store.dart';
 import '../state/settings_controller.dart';
 import '../state/view_controller.dart';
+import '../theme/app_colors.dart';
 import '../utils/dates.dart';
 import '../widgets/day_cell.dart';
 import 'day_sheet.dart';
@@ -17,6 +18,8 @@ import 'month_grid.dart';
 /// - **Ay**: etkinlik noktalı ızgara, altında seçili günün listesi.
 /// - **Hafta**: liste yukarı kaydırılınca ızgara tek haftaya toplanır.
 /// - **Tam ekran**: aşağı çekilince etkinlik başlıkları görünür.
+///
+/// Geniş ekranda bunların yerine ızgara ve günün listesi yan yana durur.
 class MonthView extends StatefulWidget {
   final CalendarViewController view;
 
@@ -32,6 +35,12 @@ class _MonthViewState extends State<MonthView>
   static const _weekdayHeight = 28.0;
   static const _animationDuration = Duration(milliseconds: 280);
 
+  /// Yan yana yerleşim: gereken en az genişlik, gün hücresinin
+  /// sığdığı ve etkinlik başlıklarının sığdığı satır yükseklikleri.
+  static const _sideBySideWidth = 480.0;
+  static const _minRowHeight = 42.0;
+  static const _titledRowHeight = 64.0;
+
   late final CalendarStore _store;
   late final SettingsController _settings;
 
@@ -46,6 +55,8 @@ class _MonthViewState extends State<MonthView>
 
   /// Tam ekrana açılırken parmağın alacağı yol (yerleşimde hesaplanır).
   double _expansionTravel = 0;
+
+  bool _isSideBySide = false;
 
   CalendarViewController get _view => widget.view;
 
@@ -96,7 +107,7 @@ class _MonthViewState extends State<MonthView>
   void _selectDay(DateTime day) {
     HapticFeedback.selectionClick();
 
-    if (_expansion.value > 0.5) {
+    if (!_isSideBySide && _expansion.value > 0.5) {
       // Tam ekranda güne dokununca o günün listesi açılır.
       _view.focus(day);
       _expansion.animateTo(0, curve: Curves.easeOutCubic);
@@ -167,7 +178,66 @@ class _MonthViewState extends State<MonthView>
   // ---------------------------------------------------------------
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      _isSideBySide =
+          width >= _sideBySideWidth && width > constraints.maxHeight * 0.75;
+
+      return _isSideBySide ? _buildSideBySide(width) : _buildStacked();
+    },
+  );
+
+  Widget _buildSideBySide(double width) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: Column(
+          children: [
+            SizedBox(height: _weekdayHeight, child: _buildWeekdays()),
+            Expanded(child: _buildFullGrid()),
+          ],
+        ),
+      ),
+      SizedBox(
+        width: (width * 0.36).clamp(210.0, 380.0),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.colors.sheet,
+            borderRadius: const BorderRadius.only(topLeft: Radius.circular(24)),
+          ),
+          child: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: _view,
+              builder: (context, _) => DaySheet(day: _view.focusedDay),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _buildFullGrid() => LayoutBuilder(
+    builder: (context, constraints) {
+      final height =
+          constraints.maxHeight - MediaQuery.paddingOf(context).bottom;
+
+      return ListenableBuilder(
+        listenable: Listenable.merge([_view, _store]),
+        builder: (context, _) => MonthPager(
+          focusedDay: _view.focusedDay,
+          rowHeight: _minRowHeight,
+          fullRowsHeight: height,
+          expansion: height / 6 >= _titledRowHeight ? 1 : 0,
+          isSideBySide: true,
+          onDayTap: _selectDay,
+          onFocus: _view.focus,
+        ),
+      );
+    },
+  );
+
+  Widget _buildStacked() {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Column(

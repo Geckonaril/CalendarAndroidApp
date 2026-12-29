@@ -30,8 +30,22 @@ class ConnectionException extends ApiException {
   /// Bağlantı kopmadı, yanıt zamanında gelmedi.
   final bool isTimeout;
 
-  const ConnectionException({this.isTimeout = false})
-    : super('Sunucuya ulaşılamıyor. Bağlantını kontrol edip tekrar dene.');
+  const ConnectionException()
+    : isTimeout = false,
+      super('Sunucuya ulaşılamıyor. Bağlantını kontrol edip tekrar dene.');
+
+  const ConnectionException.timeout()
+    : isTimeout = true,
+      super('Sunucu zamanında yanıt vermedi. Biraz sonra tekrar dene.');
+
+  /// Yanıtı gelmeyen kaydetme veya silme sunucuda tamamlanmış olabilir;
+  /// kullanıcı aynı işlemi iki kez yapmasın diye uyarılır.
+  const ConnectionException.unconfirmed()
+    : isTimeout = true,
+      super(
+        'Sunucu zamanında yanıt vermedi. Tekrar denemeden önce '
+        'değişikliğin kaydedilip kaydedilmediğine bak.',
+      );
 }
 
 /// Hata nesnesini kullanıcıya gösterilecek metne çevirir.
@@ -111,7 +125,9 @@ class ApiClient {
           .then(http.Response.fromStream)
           .timeout(ApiConfig.timeout);
     } on TimeoutException {
-      throw const ConnectionException(isTimeout: true);
+      throw method == 'GET'
+          ? const ConnectionException.timeout()
+          : const ConnectionException.unconfirmed();
     } on http.ClientException {
       throw const ConnectionException();
     }
@@ -125,6 +141,14 @@ class ApiClient {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(_errorMessage(decoded, response.statusCode));
+    }
+
+    // Başarılı görünen ama okunamayan yanıt: adreste başka bir sunucu
+    // olabilir veya yanıt yarıda kesilmiştir.
+    if (decoded == null && response.bodyBytes.isNotEmpty) {
+      throw const ApiException(
+        'Sunucudan beklenmeyen bir yanıt geldi. Biraz sonra tekrar dene.',
+      );
     }
 
     return decoded;
@@ -159,6 +183,7 @@ class ApiClient {
       switch (status) {
         403 => 'Bu işlem için yetkin yok.',
         404 => 'Kayıt bulunamadı.',
+        >= 500 => 'Sunucuda bir sorun oluştu. Biraz sonra tekrar dene.',
         _ => 'İşlem gerçekleştirilemedi ($status).',
       };
 }

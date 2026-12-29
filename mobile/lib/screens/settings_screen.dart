@@ -6,6 +6,7 @@ import '../state/settings_controller.dart';
 import '../state/view_controller.dart';
 import '../theme/app_colors.dart';
 import '../utils/dates.dart';
+import '../utils/layout.dart';
 import '../widgets/common.dart';
 import '../widgets/notification_banner.dart';
 
@@ -30,12 +31,7 @@ class SettingsScreen extends StatelessWidget {
       body: ListenableBuilder(
         listenable: settings,
         builder: (context, _) => ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            0,
-            16,
-            MediaQuery.paddingOf(context).bottom + 24,
-          ),
+          padding: context.pagePadding(),
           children: [
             const SectionLabel(
               'Görünüm',

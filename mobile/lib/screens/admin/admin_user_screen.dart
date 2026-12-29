@@ -5,6 +5,7 @@ import '../../models/admin_models.dart';
 import '../../services/admin_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/dates.dart';
+import '../../utils/layout.dart';
 import '../../widgets/common.dart';
 import '../../widgets/user_avatar.dart';
 
@@ -112,12 +113,7 @@ class _AdminUserScreenState extends State<AdminUserScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Kullanıcı')),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          8,
-          16,
-          MediaQuery.paddingOf(context).bottom + 24,
-        ),
+        padding: context.pagePadding(top: 8),
         children: [
           _buildHeader(),
           const SizedBox(height: 20),

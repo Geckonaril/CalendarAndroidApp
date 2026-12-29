@@ -4,6 +4,7 @@ import '../../app_scope.dart';
 import '../../models/admin_models.dart';
 import '../../state/admin_users_controller.dart';
 import '../../theme/app_colors.dart';
+import '../../utils/layout.dart';
 import '../../widgets/common.dart';
 import '../../widgets/filter_button.dart';
 import '../../widgets/paged_list.dart';
@@ -92,7 +93,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     height: 52,
     child: ListView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: context.pagePadding().copyWith(top: 6, bottom: 6),
       children: [
         for (final filter in UserFilter.values)
           FilterButton(

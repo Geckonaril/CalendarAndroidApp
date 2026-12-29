@@ -45,6 +45,10 @@ class MonthPager extends StatefulWidget {
   /// 0: noktalı ızgara, 1: etkinlik başlıklı tam ekran.
   final double expansion;
 
+  /// Geniş ekranda günün listesi ızgaranın yanındadır; ızgara tüm
+  /// yüksekliği doldurur.
+  final bool isSideBySide;
+
   final ValueChanged<DateTime> onDayTap;
   final ValueChanged<DateTime> onFocus;
 
@@ -54,6 +58,7 @@ class MonthPager extends StatefulWidget {
     required this.rowHeight,
     required this.fullRowsHeight,
     required this.expansion,
+    this.isSideBySide = false,
     required this.onDayTap,
     required this.onFocus,
   });
@@ -113,10 +118,12 @@ class _MonthPagerState extends State<MonthPager> {
           month: month,
           firstDay: Dates.gridStart(month, firstWeekday),
           rows: rows,
-          rowHeight:
-              widget.rowHeight +
-              (fullRowHeight - widget.rowHeight) * widget.expansion,
+          rowHeight: widget.isSideBySide
+              ? math.max(widget.rowHeight, fullRowHeight)
+              : widget.rowHeight +
+                    (fullRowHeight - widget.rowHeight) * widget.expansion,
           expansion: widget.expansion,
+          isSideBySide: widget.isSideBySide,
           selectedDay: widget.focusedDay,
           onDayTap: widget.onDayTap,
         );
@@ -214,6 +221,7 @@ class MonthGrid extends StatelessWidget {
   final int rows;
   final double rowHeight;
   final double expansion;
+  final bool isSideBySide;
   final DateTime selectedDay;
   final ValueChanged<DateTime> onDayTap;
 
@@ -224,6 +232,7 @@ class MonthGrid extends StatelessWidget {
     required this.rows,
     required this.rowHeight,
     this.expansion = 0,
+    this.isSideBySide = false,
     required this.selectedDay,
     required this.onDayTap,
   });
@@ -236,7 +245,8 @@ class MonthGrid extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: horizontalPadding),
       // Satırlar toplandığında alta taşan kısım üst katmanda kırpılır.
       child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
+        // Çok alçak ekranda haftalar sığmazsa ızgara kaydırılır.
+        physics: isSideBySide ? null : const NeverScrollableScrollPhysics(),
         child: Column(
           children: [
             for (var row = 0; row < rows; row++)
@@ -247,6 +257,7 @@ class MonthGrid extends StatelessWidget {
                   month: month,
                   height: rowHeight,
                   expansion: expansion,
+                  isSideBySide: isSideBySide,
                   selectedDay: selectedDay,
                   showWeekNumber: scope.settings.showWeekNumbers,
                   store: scope.store,
@@ -270,6 +281,7 @@ class _WeekRow extends StatelessWidget {
   final DateTime month;
   final double height;
   final double expansion;
+  final bool isSideBySide;
   final DateTime selectedDay;
   final bool showWeekNumber;
   final CalendarStore store;
@@ -280,6 +292,7 @@ class _WeekRow extends StatelessWidget {
     required this.month,
     required this.height,
     required this.expansion,
+    required this.isSideBySide,
     required this.selectedDay,
     required this.showWeekNumber,
     required this.store,
@@ -372,6 +385,7 @@ class _WeekRow extends StatelessWidget {
           isSelected: isSelected,
           isOutside: !Dates.isSameMonth(day, month),
           expansion: expansion,
+          keepSelection: isSideBySide,
         ),
       ),
     );
