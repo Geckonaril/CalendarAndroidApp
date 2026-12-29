@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../models/calendar_event.dart';
 import '../models/event_query.dart';
 import '../state/calendar_store.dart';
 import '../state/event_search_controller.dart';
@@ -10,7 +11,10 @@ import '../theme/event_colors.dart';
 import '../utils/dates.dart';
 import '../widgets/common.dart';
 import '../widgets/event_card.dart';
+import '../widgets/filter_button.dart';
 import '../widgets/multi_select_sheet.dart';
+import '../widgets/paged_list.dart';
+import '../widgets/search_field.dart';
 
 /// Kullanıcının tüm etkinlikleri: arama, filtreleme ve
 /// yaklaşan/geçmiş listesi.
@@ -25,37 +29,26 @@ class EventsScreen extends StatefulWidget {
 }
 
 class _EventsScreenState extends State<EventsScreen> {
-  /// Listenin sonuna bu kadar kalınca sonraki sayfa istenir.
-  static const _loadThreshold = 600.0;
-
   late final CalendarStore _store;
   late final EventSearchController _search;
 
   final _text = TextEditingController();
-  final _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
     _store = AppScope.of(context).store;
     _search = EventSearchController(_store);
-    _scroll.addListener(() {
-      if (_scroll.position.extentAfter < _loadThreshold) _search.loadMore();
-    });
   }
 
   @override
   void dispose() {
     _search.dispose();
     _text.dispose();
-    _scroll.dispose();
     super.dispose();
   }
 
-  void _setQuery(EventQuery query) {
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    _search.setQuery(query);
-  }
+  void _setQuery(EventQuery query) => _search.setQuery(query);
 
   void _clearText() {
     _text.clear();
@@ -71,7 +64,7 @@ class _EventsScreenState extends State<EventsScreen> {
   // Filtreler
 
   Future<void> _pickDays() async {
-    FocusScope.of(context).unfocus();
+    hideKeyboard();
 
     final today = Dates.today();
     final monthStart = DateTime(today.year, today.month);
@@ -118,7 +111,7 @@ class _EventsScreenState extends State<EventsScreen> {
   }
 
   Future<void> _pickCalendars() async {
-    FocusScope.of(context).unfocus();
+    hideKeyboard();
 
     final selected = await showMultiSelect(
       context,
@@ -139,7 +132,7 @@ class _EventsScreenState extends State<EventsScreen> {
   }
 
   Future<void> _pickCategories() async {
-    FocusScope.of(context).unfocus();
+    hideKeyboard();
 
     final selected = await showMultiSelect(
       context,
@@ -188,46 +181,29 @@ class _EventsScreenState extends State<EventsScreen> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: ListenableBuilder(
-            listenable: _text,
-            builder: (context, _) => TextField(
-              controller: _text,
-              autofocus: widget.autofocus,
-              textInputAction: TextInputAction.search,
-              onChanged: _search.setText,
-              onSubmitted: (_) => _search.search(),
-              decoration: InputDecoration(
-                hintText: 'Etkinliklerde ara',
-                fillColor: context.colors.sheet,
-                isDense: true,
-                prefixIcon: const Icon(Icons.search_rounded, size: 22),
-                suffixIcon: _text.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Aramayı temizle',
-                        onPressed: _clearText,
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                      ),
-              ),
-            ),
-          ),
+        title: SearchField(
+          controller: _text,
+          hint: 'Etkinliklerde ara',
+          autofocus: widget.autofocus,
+          onChanged: _search.setText,
+          onClear: _clearText,
         ),
       ),
-      body: ListenableBuilder(
-        listenable: _search,
-        builder: (context, _) => Column(
-          children: [
-            _buildFilters(),
-            _buildPeriods(),
-            SizedBox(
-              height: 2,
-              child: _search.isLoading ? const LinearProgressIndicator() : null,
+      body: Column(
+        children: [
+          ListenableBuilder(
+            listenable: _search,
+            builder: (context, _) =>
+                Column(children: [_buildFilters(), _buildPeriods()]),
+          ),
+          Expanded(
+            child: PagedList<CalendarEvent>(
+              search: _search,
+              itemBuilder: _buildItem,
+              emptyBuilder: (_) => _buildEmpty(),
             ),
-            Expanded(child: _buildResults()),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -242,18 +218,18 @@ class _EventsScreenState extends State<EventsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         children: [
           if (query.hasFilters)
-            _FilterButton(
+            FilterButton(
               label: 'Temizle',
               icon: Icons.filter_alt_off_outlined,
               onTap: () => _setQuery(query.withoutFilters()),
             ),
-          _FilterButton(
+          FilterButton(
             label: _describeDays(query.firstDay, query.lastDay),
             isSelected: query.firstDay != null,
             opensMenu: true,
             onTap: _pickDays,
           ),
-          _FilterButton(
+          FilterButton(
             label: _summary(
               'Takvim',
               query.calendarIds,
@@ -266,7 +242,7 @@ class _EventsScreenState extends State<EventsScreen> {
             opensMenu: true,
             onTap: _pickCalendars,
           ),
-          _FilterButton(
+          FilterButton(
             label: _summary(
               'Kategori',
               query.categoryIds,
@@ -279,13 +255,13 @@ class _EventsScreenState extends State<EventsScreen> {
             opensMenu: true,
             onTap: _pickCategories,
           ),
-          _FilterButton(
+          FilterButton(
             label: 'Hatırlatıcılı',
             isSelected: query.hasReminder,
             onTap: () =>
                 _setQuery(query.copyWith(hasReminder: !query.hasReminder)),
           ),
-          _FilterButton(
+          FilterButton(
             label: 'Tekrarlayan',
             isSelected: query.isRecurring,
             onTap: () =>
@@ -319,79 +295,27 @@ class _EventsScreenState extends State<EventsScreen> {
     ),
   );
 
-  Widget _buildResults() {
-    final items = _search.items;
+  Widget _buildItem(
+    BuildContext context,
+    List<CalendarEvent> items,
+    int index,
+  ) {
+    final event = items[index];
+    final isFirstOfDay =
+        index == 0 || items[index - 1].firstDay != event.firstDay;
 
-    if (_search.error case final error? when items.isEmpty) {
-      return _Centered(
-        child: EmptyState(
-          icon: Icons.cloud_off_rounded,
-          title: error,
-          action: TextButton(
-            onPressed: _search.search,
-            child: const Text('Tekrar dene'),
-          ),
+    return Column(
+      key: ValueKey(event.key),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (isFirstOfDay) _DayHeader(day: event.firstDay),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: EventCard(event: event, day: event.firstDay, dimPast: false),
         ),
-      );
-    }
-
-    if (items.isEmpty) {
-      return _search.isReady && !_search.isLoading
-          ? _Centered(child: _buildEmpty())
-          : const SizedBox.shrink();
-    }
-
-    return ListView.builder(
-      controller: _scroll,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(
-        16,
-        0,
-        16,
-        MediaQuery.paddingOf(context).bottom + 24,
-      ),
-      itemCount: items.length + (_search.hasMore ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index == items.length) return _buildMoreRow();
-
-        final event = items[index];
-        final isFirstOfDay =
-            index == 0 || items[index - 1].firstDay != event.firstDay;
-
-        return Column(
-          key: ValueKey(event.key),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (isFirstOfDay) _DayHeader(day: event.firstDay),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: EventCard(
-                event: event,
-                day: event.firstDay,
-                dimPast: false,
-              ),
-            ),
-          ],
-        );
-      },
+      ],
     );
   }
-
-  /// Sonraki sayfa yüklenirken gösterge, yüklenemezse yeniden deneme.
-  Widget _buildMoreRow() => Padding(
-    padding: const EdgeInsets.all(12),
-    child: Center(
-      child: _search.error == null
-          ? const SizedBox.square(
-              dimension: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.4),
-            )
-          : TextButton(
-              onPressed: _search.loadMore,
-              child: const Text('Devamını yükle'),
-            ),
-    ),
-  );
 
   /// Sonuç yoksa diğer dönemi veya ölçütleri kaldırmayı önerir.
   Widget _buildEmpty() {
@@ -436,20 +360,6 @@ class _EventsScreenState extends State<EventsScreen> {
   }
 }
 
-class _Centered extends StatelessWidget {
-  final Widget child;
-
-  const _Centered({required this.child});
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-      child: child,
-    ),
-  );
-}
-
 /// "Yarın · 30 Aralık Çarşamba"; bu yıl değilse yılıyla.
 class _DayHeader extends StatelessWidget {
   final DateTime day;
@@ -471,67 +381,6 @@ class _DayHeader extends StatelessWidget {
           color: Dates.isToday(day)
               ? context.scheme.primary
               : context.colors.muted,
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterButton extends StatelessWidget {
-  final String label;
-  final IconData? icon;
-  final bool isSelected;
-
-  /// Dokununca seçenekler mi açılır?
-  final bool opensMenu;
-  final VoidCallback onTap;
-
-  const _FilterButton({
-    required this.label,
-    this.icon,
-    this.isSelected = false,
-    this.opensMenu = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = isSelected
-        ? context.scheme.onPrimary
-        : context.scheme.onSurface;
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Semantics(
-        button: true,
-        selected: isSelected,
-        child: Material(
-          color: isSelected ? context.scheme.primary : context.colors.sheet,
-          borderRadius: BorderRadius.circular(12),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(14, 0, opensMenu ? 8 : 14, 0),
-              child: Row(
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 18, color: color),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    label,
-                    style: context.text.labelLarge?.copyWith(
-                      fontSize: 13.5,
-                      color: color,
-                    ),
-                  ),
-                  if (opensMenu)
-                    Icon(Icons.arrow_drop_down_rounded, color: color),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

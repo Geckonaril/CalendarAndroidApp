@@ -54,14 +54,7 @@ class RemindersScreen extends StatelessWidget {
     if (upcoming == null) {
       return [
         if (reminders.error case final error?)
-          EmptyState(
-            icon: Icons.cloud_off_rounded,
-            title: error,
-            action: TextButton(
-              onPressed: reminders.sync,
-              child: const Text('Tekrar dene'),
-            ),
-          ),
+          LoadError(message: error, onRetry: reminders.sync),
       ];
     }
 

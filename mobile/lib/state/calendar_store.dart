@@ -59,9 +59,6 @@ class CalendarStore extends ChangeNotifier {
   /// Tek istekte istenen en fazla ay sayısı (API sınırı 366 gün).
   static const _maxMonthsPerRequest = 12;
 
-  /// API oturumun düştüğünü bildirdiğinde çağrılır.
-  VoidCallback? onSessionExpired;
-
   List<UserCalendar> _calendars = const [];
   List<EventCategory> _categories = const [];
 
@@ -279,10 +276,9 @@ class CalendarStore extends ChangeNotifier {
   }
 
   void _reportLoadingError(Object error) {
-    if (error is SessionExpiredException) {
-      onSessionExpired?.call();
-      return;
-    }
+    // Kullanıcı giriş ekranına yönlendirilir, uyarı gerekmez.
+    if (error is SessionExpiredException) return;
+
     _error = errorText(error);
     notifyListeners();
   }
@@ -321,11 +317,10 @@ class CalendarStore extends ChangeNotifier {
     EventQuery query, {
     int page = 1,
     int pageSize = 30,
-  }) =>
-      _guard(() => _eventService.search(query, page: page, pageSize: pageSize));
+  }) => _eventService.search(query, page: page, pageSize: pageSize);
 
   Future<CalendarEvent> findEvent(int id, {String? occurrenceDate}) =>
-      _guard(() => _eventService.get(id, occurrenceDate: occurrenceDate));
+      _eventService.get(id, occurrenceDate: occurrenceDate);
 
   /// [start]–[end] arasında saati çakışan diğer etkinlikler.
   /// Tüm gün etkinlikleri ve [exceptId] etkinliğin kendisi sayılmaz.
@@ -333,7 +328,7 @@ class CalendarStore extends ChangeNotifier {
     DateTime start,
     DateTime end, {
     int? exceptId,
-  }) => _guard(() async {
+  }) async {
     final events = await _eventService.list(start, end);
 
     return [
@@ -344,14 +339,16 @@ class CalendarStore extends ChangeNotifier {
             !isBeingDeleted(event))
           event,
     ];
-  });
+  }
 
   /// Hatırlatıcıyı açar veya kapatır; seride tüm tekrarlar için geçerlidir.
-  Future<void> setReminderEnabled(EventReminder reminder, bool isEnabled) =>
-      _guard(() async {
-        await _reminderService.setEnabled(reminder, isEnabled);
-        unawaited(refresh());
-      });
+  Future<void> setReminderEnabled(
+    EventReminder reminder,
+    bool isEnabled,
+  ) async {
+    await _reminderService.setEnabled(reminder, isEnabled);
+    unawaited(refresh());
+  }
 
   /// Etkinliği kaydeder ve API'nin döndürdüğü son hâlini verir.
   /// [reminders] verilmezse hatırlatıcılar değişmez.
@@ -360,7 +357,7 @@ class CalendarStore extends ChangeNotifier {
     CalendarEvent? original,
     EventScope scope = EventScope.all,
     List<int>? reminders,
-  }) => _guard(() async {
+  }) async {
     final saved = event.id == null
         ? await _eventService.create(event, reminders: reminders)
         : await _eventService.update(event, scope, reminders: reminders);
@@ -373,7 +370,7 @@ class CalendarStore extends ChangeNotifier {
 
     unawaited(refresh());
     return saved;
-  });
+  }
 
   /// Sürükleyip bırakılan etkinliği yeni yerinde hemen gösterir,
   /// ardından API'ye kaydeder. Hata olursa eski yerine döner.
@@ -410,7 +407,7 @@ class CalendarStore extends ChangeNotifier {
     pending._isCommitting = true;
 
     try {
-      await _guard(() => _eventService.delete(pending.event, pending.scope));
+      await _eventService.delete(pending.event, pending.scope);
       for (final month in _months.values) {
         month.removeWhere(pending.covers);
       }
@@ -460,7 +457,7 @@ class CalendarStore extends ChangeNotifier {
     String? description,
     required String colorHex,
     bool isDefault = false,
-  }) => _guard(() async {
+  }) async {
     if (id == null) {
       await _calendarService.create(
         name: name,
@@ -483,9 +480,9 @@ class CalendarStore extends ChangeNotifier {
 
     // Etkinlikler takvimin adını ve rengini taşıdığı için yenilenir.
     if (id != null) unawaited(refresh());
-  });
+  }
 
-  Future<void> deleteCalendar(UserCalendar calendar) => _guard(() async {
+  Future<void> deleteCalendar(UserCalendar calendar) async {
     await _calendarService.delete(calendar.id);
 
     _calendars = _calendars.where((c) => c.id != calendar.id).toList();
@@ -494,7 +491,7 @@ class CalendarStore extends ChangeNotifier {
     }
     _eventsVersion++;
     _changed();
-  });
+  }
 
   Future<void> toggleCalendar(UserCalendar calendar) => _setVisible({
     for (final c in _calendars)
@@ -527,7 +524,7 @@ class CalendarStore extends ChangeNotifier {
       while (_visibilityToSave != null) {
         final next = _visibilityToSave!;
         _visibilityToSave = null;
-        await _guard(() => _calendarService.setVisible(next));
+        await _calendarService.setVisible(next);
       }
     } on ApiException {
       _visibilityToSave = null;
@@ -546,7 +543,7 @@ class CalendarStore extends ChangeNotifier {
     required String name,
     required String colorHex,
     required String iconKey,
-  }) => _guard(() async {
+  }) async {
     final saved = id == null
         ? await _categoryService.create(
             name: name,
@@ -565,15 +562,15 @@ class CalendarStore extends ChangeNotifier {
 
     if (id != null) unawaited(refresh());
     return saved;
-  });
+  }
 
-  Future<void> deleteCategory(EventCategory category) => _guard(() async {
+  Future<void> deleteCategory(EventCategory category) async {
     await _categoryService.delete(category.id);
 
     _categories = _categories.where((c) => c.id != category.id).toList();
     _changed();
     unawaited(refresh());
-  });
+  }
 
   // ---------------------------------------------------------------
 
@@ -589,15 +586,6 @@ class CalendarStore extends ChangeNotifier {
     _error = null;
     _watched = null;
     _changed();
-  }
-
-  Future<T> _guard<T>(Future<T> Function() action) async {
-    try {
-      return await action();
-    } on SessionExpiredException {
-      onSessionExpired?.call();
-      rethrow;
-    }
   }
 
   void _changed() {

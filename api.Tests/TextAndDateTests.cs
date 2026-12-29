@@ -17,6 +17,14 @@ public class TextAndDateTests
     }
 
     [Fact]
+    public void Sql_harf_tablosu_sadelestirmeyle_aynidir()
+    {
+        Assert.Equal(
+            TurkishText.FoldedReplacements,
+            TurkishText.Fold(TurkishText.FoldedLetters));
+    }
+
+    [Fact]
     public void Saat_dilimi_olmayan_tarih_utc_sayilir()
     {
         var value = RequestDates.ToUtc(new DateTime(2027, 1, 5, 9, 0, 0));

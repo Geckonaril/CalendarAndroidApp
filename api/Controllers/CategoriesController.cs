@@ -69,7 +69,7 @@ public class CategoriesController : ControllerBase
         await EnsureNameIsFreeAsync(userId, request.Name);
 
         var category = new Category { UserId = userId };
-        Apply(category, request);
+        request.ApplyTo(category);
 
         _db.Categories.Add(category);
         await _db.SaveChangesAsync();
@@ -95,7 +95,7 @@ public class CategoriesController : ControllerBase
 
         await EnsureNameIsFreeAsync(userId, request.Name, id);
 
-        Apply(category, request);
+        request.ApplyTo(category);
         await _db.SaveChangesAsync();
 
         return Ok(await LoadAsync(userId, id));
@@ -163,12 +163,5 @@ public class CategoriesController : ControllerBase
 
         if (names.Any(x => TurkishText.EqualsIgnoreCase(x, name)))
             throw AppException.Conflict("Bu adda bir kategori zaten var.");
-    }
-
-    private static void Apply(Category category, CategoryRequest request)
-    {
-        category.Name = request.Name.Trim();
-        category.ColorHex = request.ColorHex.ToUpperInvariant();
-        category.IconKey = request.IconKey;
     }
 }

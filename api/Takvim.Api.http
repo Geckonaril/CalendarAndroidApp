@@ -186,3 +186,61 @@ Content-Type: application/json
 ### Hatırlatıcıyı sil
 DELETE {{host}}/api/reminders/1
 Authorization: Bearer {{token}}
+
+# ---------------------------------------------------------------
+# Duyurular
+
+### Gösterilecek duyurular
+GET {{host}}/api/announcements
+Authorization: Bearer {{token}}
+
+# ---------------------------------------------------------------
+# Yönetim (yalnızca Admin rolü; diğer kullanıcılar 403 alır)
+
+### Özet sayılar
+GET {{host}}/api/admin/stats
+Authorization: Bearer {{token}}
+
+### Kullanıcı ara
+GET {{host}}/api/admin/users?q=ayse&role=User&page=1&pageSize=30
+Authorization: Bearer {{token}}
+
+### Yönetici yap
+PUT {{host}}/api/admin/users/2/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "Admin"
+}
+
+### Hesabı askıya al
+PUT {{host}}/api/admin/users/2/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+### Hazır kategori ekle (tüm kullanıcılara görünür)
+POST {{host}}/api/admin/categories
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Kulüp",
+  "colorHex": "#3E9A54",
+  "iconKey": "groups"
+}
+
+### Duyuru yayınla
+POST {{host}}/api/admin/announcements
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Planlı bakım",
+  "message": "Cumartesi 02.00-03.00 arasında takvime erişilemeyecek.",
+  "expiresAtUtc": "2027-01-10T20:59:00Z"
+}

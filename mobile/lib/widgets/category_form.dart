@@ -9,16 +9,32 @@ import 'common.dart';
 import 'form_sheet.dart';
 
 /// Kategori oluşturma veya düzenleme formunu alttan açar.
-/// Kaydedilirse kategorinin son hâlini döndürür.
+/// Kaydedilirse kategorinin son hâlini döndürür. [save] verilmezse
+/// kullanıcının kendi kategorisi olarak kaydedilir.
 Future<EventCategory?> showCategoryForm(
   BuildContext context, {
   EventCategory? category,
-}) => showFormSheet(context, (_) => _CategoryForm(category: category));
+  SaveCategory? save,
+}) => showFormSheet(
+  context,
+  (_) => _CategoryForm(
+    category: category,
+    save: save ?? AppScope.of(context).store.saveCategory,
+  ),
+);
+
+typedef SaveCategory = Future<EventCategory> Function({
+  int? id,
+  required String name,
+  required String colorHex,
+  required String iconKey,
+});
 
 class _CategoryForm extends StatefulWidget {
   final EventCategory? category;
+  final SaveCategory save;
 
-  const _CategoryForm({this.category});
+  const _CategoryForm({this.category, required this.save});
 
   @override
   State<_CategoryForm> createState() => _CategoryFormState();
@@ -50,7 +66,7 @@ class _CategoryFormState extends State<_CategoryForm> {
 
     EventCategory? saved;
     final error = await submitForm(() async {
-      saved = await AppScope.of(context).store.saveCategory(
+      saved = await widget.save(
         id: widget.category?.id,
         name: _name.text.trim(),
         colorHex: _colorHex,

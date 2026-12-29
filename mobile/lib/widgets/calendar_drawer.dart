@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app_scope.dart';
 import '../data/turkish_holidays.dart';
 import '../models/user_calendar.dart';
+import '../screens/admin/admin_screen.dart';
 import '../screens/calendars_screen.dart';
 import '../screens/categories_screen.dart';
 import '../screens/events_screen.dart';
@@ -13,6 +14,7 @@ import '../theme/app_colors.dart';
 import '../theme/event_colors.dart';
 import 'calendar_form.dart';
 import 'common.dart';
+import 'user_avatar.dart';
 
 /// Yan menü: takvimleri gösterip gizleme, yönetim ekranları ve hesap.
 class CalendarDrawer extends StatelessWidget {
@@ -113,6 +115,12 @@ class CalendarDrawer extends StatelessWidget {
                         label: 'Ayarlar',
                         onTap: () => _open(context, const SettingsScreen()),
                       ),
+                      if (scope.user?.isAdmin ?? false)
+                        _MenuItem(
+                          icon: Icons.admin_panel_settings_outlined,
+                          label: 'Yönetim',
+                          onTap: () => _open(context, const AdminScreen()),
+                        ),
                     ],
                   ),
                 ),
@@ -158,19 +166,7 @@ class _AccountHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 23,
-            backgroundColor: context.scheme.primary,
-            child: Text(
-              user.initials,
-              textScaler: TextScaler.noScaling,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: context.scheme.onPrimary,
-              ),
-            ),
-          ),
+          UserAvatar(user),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -194,6 +190,10 @@ class _AccountHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (user.isAdmin) ...[
+            const SizedBox(width: 8),
+            const StatusBadge('Yönetici'),
+          ],
         ],
       ),
     );

@@ -10,6 +10,8 @@ import 'notifications/local_notifications.dart';
 import 'notifications/reminder_notification.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
+import 'services/admin_service.dart';
+import 'services/announcement_service.dart';
 import 'services/api_client.dart';
 import 'services/auth_service.dart';
 import 'services/calendar_service.dart';
@@ -17,6 +19,7 @@ import 'services/category_service.dart';
 import 'services/event_service.dart';
 import 'services/reminder_service.dart';
 import 'services/session_store.dart';
+import 'state/announcement_store.dart';
 import 'state/calendar_store.dart';
 import 'state/reminder_store.dart';
 import 'state/settings_controller.dart';
@@ -54,6 +57,8 @@ class _TakvimAppState extends State<TakvimApp> {
   late final AuthService _auth;
   late final CalendarStore _store;
   late final ReminderStore _reminders;
+  late final AnnouncementStore _announcements;
+  late final AdminService _admin;
   late final AppLifecycleListener _lifecycle;
 
   int _syncedEventsVersion = 0;
@@ -66,7 +71,9 @@ class _TakvimAppState extends State<TakvimApp> {
     super.initState();
 
     final session = widget.session ?? SessionStore();
-    final api = ApiClient(session: session, client: widget.httpClient);
+    final api = ApiClient(session: session, client: widget.httpClient)
+      ..onSessionExpired = _handleSessionExpired
+      ..onForbidden = _refreshUser;
 
     _auth = AuthService(api: api, session: session);
     _store = CalendarStore(
@@ -74,7 +81,7 @@ class _TakvimAppState extends State<TakvimApp> {
       calendars: CalendarService(api),
       categories: CategoryService(api),
       reminders: ReminderService(api),
-    )..onSessionExpired = _handleSessionExpired;
+    );
 
     final notifications = widget.notifications ?? LocalNotifications();
     unawaited(_initializeNotifications(notifications));
@@ -83,10 +90,16 @@ class _TakvimAppState extends State<TakvimApp> {
       service: ReminderService(api),
       notifications: notifications,
       settings: widget.settings,
-    )..onSessionExpired = _handleSessionExpired;
+    );
+
+    _announcements = AnnouncementStore(
+      service: AnnouncementService(api),
+      settings: widget.settings,
+    );
+    _admin = AdminService(api);
 
     _store.addListener(_syncReminders);
-    _lifecycle = AppLifecycleListener(onResume: _reminders.refreshPermission);
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
 
     _applySettings();
     widget.settings.addListener(_applySettings);
@@ -103,6 +116,13 @@ class _TakvimAppState extends State<TakvimApp> {
   }
 
   void _applySettings() => _store.showHolidays = widget.settings.showHolidays;
+
+  /// Uygulamadan uzaktayken bildirim izni veya kullanıcının
+  /// yetkisi değişmiş olabilir.
+  void _onResume() {
+    _reminders.refreshPermission();
+    _refreshUser();
+  }
 
   Future<void> _initializeNotifications(NotificationGateway gateway) async {
     try {
@@ -142,6 +162,30 @@ class _TakvimAppState extends State<TakvimApp> {
     });
     _store.load();
     _reminders.start(user.id);
+    _announcements.load();
+  }
+
+  /// Kullanıcının adını ve rolünü günceller. Yöneticilik yetkisi
+  /// alındıysa açık yönetim ekranları kapatılır.
+  Future<void> _refreshUser() async {
+    if (_status != _SessionStatus.signedIn) return;
+
+    try {
+      final user = await _auth.restoreSession();
+      if (!mounted || user == null || _status != _SessionStatus.signedIn) {
+        return;
+      }
+
+      final hasLostAccess = _user!.isAdmin && !user.isAdmin;
+      setState(() => _user = user);
+
+      if (hasLostAccess) {
+        _navigator.currentState?.popUntil((route) => route.isFirst);
+        _showMessage('Yönetici yetkin kaldırıldı.');
+      }
+    } on ApiException {
+      // Bağlantı yoksa eldeki bilgilerle devam edilir.
+    }
   }
 
   void _showSignedOut() => setState(() {
@@ -155,21 +199,20 @@ class _TakvimAppState extends State<TakvimApp> {
     await _endSession();
   }
 
-  Future<void> _handleSessionExpired() async {
+  /// Token'ın süresi doldu, hesap silindi veya askıya alındı.
+  Future<void> _handleSessionExpired(String message) async {
     if (_status != _SessionStatus.signedIn) return;
 
     // Aynı anda biten birden çok istek tek uyarı gösterir.
     _status = _SessionStatus.signedOut;
     await _endSession();
 
-    _messenger.currentState
-      ?..clearSnackBars()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Oturum süren doldu. Lütfen yeniden giriş yap.'),
-        ),
-      );
+    _showMessage(message);
   }
+
+  void _showMessage(String message) => _messenger.currentState
+    ?..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _endSession() async {
     await _auth.logout();
@@ -178,6 +221,7 @@ class _TakvimAppState extends State<TakvimApp> {
     _navigator.currentState?.popUntil((route) => route.isFirst);
     _showSignedOut();
     _store.reset();
+    _announcements.clear();
   }
 
   // ---------------------------------------------------------------
@@ -203,6 +247,8 @@ class _TakvimAppState extends State<TakvimApp> {
           settings: widget.settings,
           store: _store,
           reminders: _reminders,
+          announcements: _announcements,
+          admin: _admin,
           user: _user,
           logout: _logout,
           child: MediaQuery.withClampedTextScaling(

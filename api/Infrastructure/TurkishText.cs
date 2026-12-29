@@ -14,6 +14,14 @@ public static class TurkishText
 
     private static readonly CompareInfo Comparer = Turkish.CompareInfo;
 
+    /// <summary>
+    /// <see cref="Fold"/> ile aynı sadeleştirmenin SQL karşılığında
+    /// kullanılan harfler ve sırayla karşılıkları.
+    /// </summary>
+    public const string FoldedLetters = "İIıŞşĞğÜüÖöÇçÂâÎîÛû";
+
+    public const string FoldedReplacements = "iiissgguuooccaaiiuu";
+
     public static bool EqualsIgnoreCase(string left, string right) =>
         Comparer.Compare(
             left.Trim(),

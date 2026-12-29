@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../models/event_category.dart';
 import '../state/calendar_store.dart';
-import '../theme/category_icons.dart';
-import '../theme/event_colors.dart';
 import '../widgets/category_form.dart';
+import '../widgets/category_tile.dart';
 import '../widgets/common.dart';
 
 /// Kategori yönetimi: hazır kategoriler ve kullanıcının kendi kategorileri.
@@ -88,7 +87,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                   dividerIndent: 72,
                   children: [
                     for (final category in own)
-                      _CategoryRow(
+                      CategoryTile(
                         category: category,
                         onEdit: () =>
                             showCategoryForm(context, category: category),
@@ -104,55 +103,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                 dividerIndent: 72,
                 children: [
                   for (final category in system)
-                    _CategoryRow(category: category),
+                    CategoryTile(category: category),
                 ],
               ),
             ],
           );
         },
       ),
-    );
-  }
-}
-
-class _CategoryRow extends StatelessWidget {
-  final EventCategory category;
-  final VoidCallback? onEdit;
-  final VoidCallback? onDelete;
-
-  const _CategoryRow({required this.category, this.onEdit, this.onDelete});
-
-  @override
-  Widget build(BuildContext context) {
-    final tone = context.toneOf(category.colorHex);
-
-    return ListTile(
-      contentPadding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-      onTap: onEdit,
-      leading: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: tone.container,
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Icon(
-          categoryIcon(category.iconKey),
-          size: 21,
-          color: tone.accent,
-        ),
-      ),
-      title: Text(category.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: category.eventCount == 0
-          ? null
-          : Text('${category.eventCount} etkinlik'),
-      trailing: onDelete == null
-          ? null
-          : IconButton(
-              tooltip: 'Sil',
-              onPressed: onDelete,
-              icon: const Icon(Icons.delete_outline_rounded, size: 22),
-            ),
     );
   }
 }
