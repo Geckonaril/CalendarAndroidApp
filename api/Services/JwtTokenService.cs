@@ -10,6 +10,15 @@ namespace Takvim.Api.Services;
 
 public class JwtTokenService
 {
+    /// <summary>Token içindeki <see cref="AppUser.TokenVersion"/>.</summary>
+    public const string VersionClaim = "ver";
+
+    /// <summary>
+    /// Hesap her istekte veritabanından denetlendiği için uzun süreli
+    /// token, erişimin hemen kesilebilmesini engellemez.
+    /// </summary>
+    private const int DefaultLifetimeDays = 30;
+
     private readonly IConfiguration _config;
 
     public JwtTokenService(IConfiguration config)
@@ -31,7 +40,8 @@ public class JwtTokenService
             ?? throw new InvalidOperationException(
                 "JWT audience tanımlı değil.");
 
-        var expires = DateTime.UtcNow.AddHours(2);
+        var expires = DateTime.UtcNow.AddDays(
+            _config.GetValue("Jwt:LifetimeDays", DefaultLifetimeDays));
 
         var claims = new List<Claim>
         {
@@ -42,7 +52,8 @@ public class JwtTokenService
             new(ClaimTypes.NameIdentifier,
                 user.Id.ToString()),
             new(ClaimTypes.Name, user.Name),
-            new(ClaimTypes.Role, user.Role)
+            new(ClaimTypes.Role, user.Role),
+            new(VersionClaim, user.TokenVersion.ToString())
         };
 
         var credentials = new SigningCredentials(

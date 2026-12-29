@@ -125,6 +125,7 @@ void main() {
         testWidgets('menüdeki ekranlar', (tester) async {
           await open(tester);
           for (final screen in [
+            'Deniz Yılmaz', // hesap ekranı
             'Etkinliklerim',
             'Hatırlatıcılar',
             'Takvimleri yönet',

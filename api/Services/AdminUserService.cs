@@ -14,17 +14,17 @@ namespace Takvim.Api.Services;
 /// </summary>
 public class AdminUserService
 {
-    /// <summary>Yönetici işlemlerini sıraya koyan veritabanı kilidi.</summary>
-    private const long AdminLock = 4587_07;
-
     private readonly AppDbContext _db;
+    private readonly AccountService _account;
     private readonly ILogger<AdminUserService> _logger;
 
     public AdminUserService(
         AppDbContext db,
+        AccountService account,
         ILogger<AdminUserService> logger)
     {
         _db = db;
+        _account = account;
         _logger = logger;
     }
 
@@ -114,6 +114,25 @@ public class AdminUserService
     }
 
     /// <summary>
+    /// Parolasını unutan kullanıcıya geçici parola verir. Yönetici kendi
+    /// parolasını hesap ekranından değiştirir.
+    /// </summary>
+    public async Task<string> ResetPasswordAsync(int adminId, int userId)
+    {
+        if (adminId == userId)
+            throw AppException.Conflict(
+                "Kendi parolanızı hesap ekranından değiştirebilirsiniz.");
+
+        var password = await _account.ResetPasswordAsync(userId);
+
+        _logger.LogInformation(
+            "Yönetici {AdminId}, kullanıcı {UserId} parolasını sıfırladı.",
+            adminId, userId);
+
+        return password;
+    }
+
+    /// <summary>
     /// Hesabı takvimleri, etkinlikleri ve kategorileriyle birlikte siler.
     /// </summary>
     public async Task DeleteAsync(int adminId, int userId)
@@ -142,8 +161,7 @@ public class AdminUserService
         await using var transaction =
             await _db.Database.BeginTransactionAsync();
 
-        await _db.Database.ExecuteSqlAsync(
-            $"SELECT pg_advisory_xact_lock({AdminLock})");
+        await AdminLock.AcquireAsync(_db);
 
         // Kilit beklenirken bu yöneticinin yetkisi alınmış olabilir.
         var isStillAdmin = await _db.Users.AnyAsync(x =>

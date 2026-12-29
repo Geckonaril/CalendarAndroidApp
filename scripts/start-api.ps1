@@ -26,7 +26,7 @@ try {
 $secrets = & dotnet user-secrets list --project $apiDir 2>$null
 foreach ($key in 'ConnectionStrings:DefaultConnection', 'Jwt:Key', 'Jwt:Issuer', 'Jwt:Audience') {
     if (-not ($secrets -match [regex]::Escape($key))) {
-        Write-Warning "user-secrets içinde '$key' tanımlı değil. Rehberdeki 'API ayarları' adımına bakın."
+        Write-Warning "user-secrets içinde '$key' tanımlı değil. docs/KURULUM.md belgesinin 3. adımına bakın."
     }
 }
 
@@ -46,7 +46,7 @@ $env:ASPNETCORE_ENVIRONMENT = 'Development'
 Write-Host ""
 Write-Host "API başlatılıyor:  http://localhost:$port"
 Write-Host "Swagger:           http://localhost:$port/swagger"
-Write-Host "Durdurmak için Android Studio'daki kırmızı Stop düğmesine basın."
+Write-Host "Durdurmak için Ctrl + C tuşlarına basın."
 Write-Host ""
 
 & dotnet 'bin\Debug\net10.0\Takvim.Api.dll' --urls "http://localhost:$port"

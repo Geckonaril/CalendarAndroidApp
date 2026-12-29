@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app_scope.dart';
 import '../data/turkish_holidays.dart';
 import '../models/user_calendar.dart';
+import '../screens/account_screen.dart';
 import '../screens/admin/admin_screen.dart';
 import '../screens/calendars_screen.dart';
 import '../screens/categories_screen.dart';
@@ -45,7 +46,9 @@ class CalendarDrawer extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                     children: [
-                      const _AccountHeader(),
+                      _AccountHeader(
+                        onTap: () => _open(context, const AccountScreen()),
+                      ),
                       SectionLabel(
                         'Takvimlerim',
                         padding: const EdgeInsets.fromLTRB(12, 18, 4, 4),
@@ -129,7 +132,7 @@ class CalendarDrawer extends StatelessWidget {
                   child: _MenuItem(
                     icon: Icons.logout_rounded,
                     label: 'Çıkış yap',
-                    onTap: () => _confirmLogout(context),
+                    onTap: () => AccountScreen.confirmLogout(context),
                   ),
                 ),
               ],
@@ -139,62 +142,60 @@ class CalendarDrawer extends StatelessWidget {
       ),
     );
   }
-
-  Future<void> _confirmLogout(BuildContext context) async {
-    final scope = AppScope.of(context);
-
-    final confirmed = await confirm(
-      context,
-      title: 'Çıkış yapılsın mı?',
-      message: 'Etkinliklerin hesabında kalır; yeniden giriş yapınca görünür.',
-      action: 'Çıkış yap',
-      destructive: false,
-    );
-    if (confirmed) await scope.logout();
-  }
 }
 
+/// Kullanıcı bilgileri; dokununca hesap ekranı açılır.
 class _AccountHeader extends StatelessWidget {
-  const _AccountHeader();
+  final VoidCallback onTap;
+
+  const _AccountHeader({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final user = AppScope.of(context).user;
     if (user == null) return const SizedBox.shrink();
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      child: Row(
-        children: [
-          UserAvatar(user),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.titleMedium,
+    return Semantics(
+      button: true,
+      hint: 'Hesabım',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              UserAvatar(user),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.titleMedium,
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      user.email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.bodySmall?.copyWith(
+                        color: context.colors.muted,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 1),
-                Text(
-                  user.email,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.muted,
-                  ),
-                ),
+              ),
+              if (user.isAdmin) ...[
+                const SizedBox(width: 8),
+                const StatusBadge('Yönetici'),
               ],
-            ),
+            ],
           ),
-          if (user.isAdmin) ...[
-            const SizedBox(width: 8),
-            const StatusBadge('Yönetici'),
-          ],
-        ],
+        ),
       ),
     );
   }

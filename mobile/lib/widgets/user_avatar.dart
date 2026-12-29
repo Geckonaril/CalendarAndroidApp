@@ -34,6 +34,41 @@ class UserAvatar extends StatelessWidget {
   );
 }
 
+/// Hesap ekranlarının üstündeki büyük avatar, ad ve e-posta.
+class UserHeader extends StatelessWidget {
+  final AppUser user;
+  final bool isActive;
+
+  const UserHeader({super.key, required this.user, this.isActive = true});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      UserAvatar(user, radius: 36, isDimmed: !isActive),
+      const SizedBox(height: 12),
+      Text(
+        user.name,
+        textAlign: TextAlign.center,
+        style: context.text.headlineSmall,
+      ),
+      const SizedBox(height: 2),
+      SelectableText(
+        user.email,
+        textAlign: TextAlign.center,
+        style: context.text.bodyMedium?.copyWith(color: context.colors.muted),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        children: [
+          StatusBadge(user.isAdmin ? 'Yönetici' : 'Kullanıcı'),
+          if (!isActive) StatusBadge('Askıda', color: context.scheme.error),
+        ],
+      ),
+    ],
+  );
+}
+
 /// "Yönetici", "Askıda" gibi kısa durum etiketi.
 class StatusBadge extends StatelessWidget {
   final String label;

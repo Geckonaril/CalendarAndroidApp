@@ -1,6 +1,6 @@
 ﻿# Telefondaki 127.0.0.1:5080 adresini bilgisayardaki API'ye yönlendirir.
-# Android Studio'da "adb reverse" çalıştırma ayarı ve main.dart'ın
-# "Before launch" adımı bu betiği kullanır.
+# start-api.ps1 telefon bağlıysa bunu kendisi çalıştırır; kablo
+# çıkarılıp takılınca elle yeniden çalıştırılmalıdır.
 
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 

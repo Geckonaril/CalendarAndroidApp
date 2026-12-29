@@ -7,6 +7,7 @@ import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/common.dart';
+import '../widgets/password_field.dart';
 
 /// Giriş ve kayıt ekranı.
 class AuthScreen extends StatefulWidget {
@@ -25,7 +26,6 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-  static const _minimumPasswordLength = 10;
 
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
@@ -33,7 +33,6 @@ class _AuthScreenState extends State<AuthScreen> {
   final _password = TextEditingController();
 
   bool _isRegister = false;
-  bool _isPasswordHidden = true;
   bool _isBusy = false;
   String? _error;
 
@@ -73,13 +72,29 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _showPasswordHelp() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Parolanı mı unuttun?'),
+      content: const Text(
+        'Yöneticinden hesabın için geçici bir parola iste. Giriş yaptıktan '
+        'sonra Hesabım ekranından kendi parolanı belirleyebilirsin.',
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Tamam'),
+        ),
+      ],
+    ),
+  );
+
   void _switchMode() {
     _formKey.currentState?.reset();
     _password.clear();
 
     setState(() {
       _isRegister = !_isRegister;
-      _isPasswordHidden = true;
       _error = null;
     });
   }
@@ -140,6 +155,14 @@ class _AuthScreenState extends State<AuthScreen> {
                               : 'Hesabın yok mu? Kayıt ol',
                         ),
                       ),
+                      if (!_isRegister)
+                        TextButton(
+                          onPressed: _isBusy ? null : _showPasswordHelp,
+                          child: Text(
+                            'Parolamı unuttum',
+                            style: TextStyle(color: context.colors.muted),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -183,40 +206,12 @@ class _AuthScreenState extends State<AuthScreen> {
           : 'Geçerli bir e-posta adresi gir.',
     ),
     const SizedBox(height: 12),
-    TextFormField(
+    PasswordField(
+      // Giriş ve kayıt arasında geçince alan yenilenir.
+      key: ValueKey(_isRegister),
       controller: _password,
-      obscureText: _isPasswordHidden,
-      enableSuggestions: false,
-      autocorrect: false,
-      textInputAction: TextInputAction.done,
-      autofillHints: [
-        _isRegister ? AutofillHints.newPassword : AutofillHints.password,
-      ],
-      onFieldSubmitted: (_) => _submit(),
-      decoration: InputDecoration(
-        hintText: 'Parola',
-        helperText: _isRegister
-            ? 'En az $_minimumPasswordLength karakter'
-            : null,
-        prefixIcon: const Icon(Icons.lock_outline_rounded),
-        suffixIcon: IconButton(
-          tooltip: _isPasswordHidden ? 'Parolayı göster' : 'Parolayı gizle',
-          onPressed: () =>
-              setState(() => _isPasswordHidden = !_isPasswordHidden),
-          icon: Icon(
-            _isPasswordHidden
-                ? Icons.visibility_outlined
-                : Icons.visibility_off_outlined,
-          ),
-        ),
-      ),
-      validator: (value) {
-        if (value == null || value.isEmpty) return 'Parolanı gir.';
-        if (_isRegister && value.length < _minimumPasswordLength) {
-          return 'En az $_minimumPasswordLength karakter kullan.';
-        }
-        return null;
-      },
+      isNew: _isRegister,
+      onSubmitted: _submit,
     ),
     if (_error != null) ...[
       const SizedBox(height: 14),

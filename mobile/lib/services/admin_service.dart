@@ -60,6 +60,12 @@ class AdminService {
         ),
       );
 
+  /// Kullanıcıya iletilecek geçici parolayı döndürür.
+  Future<String> resetPassword(int userId) async {
+    final data = await _api.post('$_users/$userId/password-reset', const {});
+    return _object(data)['password'] as String;
+  }
+
   Future<void> deleteUser(int userId) => _api.delete('$_users/$userId');
 
   // ---------------------------------------------------------------

@@ -207,10 +207,12 @@ class _TakvimAppState extends State<TakvimApp> {
     _status = _SessionStatus.signedOut;
   });
 
-  Future<void> _logout() async {
-    await _store.flushPendingDeletes();
+  /// Silinen hesapta bekleyen işlem gönderilmez.
+  Future<void> _logout({bool isAccountDeleted = false}) async {
+    if (!isAccountDeleted) await _store.flushPendingDeletes();
     await _reminders.stop();
     await _endSession();
+    if (isAccountDeleted) _showMessage('Hesabın silindi.');
   }
 
   /// Token'ın süresi doldu, hesap silindi veya askıya alındı.
@@ -263,7 +265,9 @@ class _TakvimAppState extends State<TakvimApp> {
           reminders: _reminders,
           announcements: _announcements,
           admin: _admin,
+          auth: _auth,
           user: _user,
+          onUserChanged: (user) => setState(() => _user = user),
           logout: _logout,
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,

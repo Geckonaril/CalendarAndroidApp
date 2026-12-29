@@ -56,12 +56,7 @@ Future<bool> confirm(
           child: const Text('Vazgeç'),
         ),
         FilledButton(
-          style: destructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: context.scheme.error,
-                  foregroundColor: context.scheme.onError,
-                )
-              : null,
+          style: destructive ? destructiveStyle(context) : null,
           onPressed: () => Navigator.pop(context, true),
           child: Text(action),
         ),
@@ -71,6 +66,12 @@ Future<bool> confirm(
 
   return confirmed ?? false;
 }
+
+/// Silme gibi geri alınamayan işlemlerin düğmesi.
+ButtonStyle destructiveStyle(BuildContext context) => FilledButton.styleFrom(
+  backgroundColor: context.scheme.error,
+  foregroundColor: context.scheme.onError,
+);
 
 /// Küçük renk noktası.
 class ColorDot extends StatelessWidget {
@@ -299,17 +300,20 @@ class ColorSwatchButton extends StatelessWidget {
 class SubmitButton extends StatelessWidget {
   final String label;
   final bool isBusy;
+  final bool isDestructive;
   final VoidCallback? onPressed;
 
   const SubmitButton({
     super.key,
     required this.label,
     required this.isBusy,
+    this.isDestructive = false,
     required this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) => FilledButton(
+    style: isDestructive ? destructiveStyle(context) : null,
     onPressed: isBusy ? null : onPressed,
     child: isBusy
         ? const SizedBox.square(

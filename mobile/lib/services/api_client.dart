@@ -106,8 +106,9 @@ class ApiClient {
 
     request.headers['Accept'] = 'application/json';
 
+    final token = authorized ? await _session.readToken() : null;
+
     if (authorized) {
-      final token = await _session.readToken();
       if (token == null) _expireSession(null);
       request.headers['Authorization'] = 'Bearer $token';
     }
@@ -135,6 +136,12 @@ class ApiClient {
     final decoded = _tryDecode(response);
 
     if (authorized && response.statusCode == 401) {
+      // İstek yoldayken token yenilendiyse (parola değişimi gibi)
+      // oturum geçerlidir; istek yeni tokenla bir kez daha gönderilir.
+      if (await _session.readToken() case final current?
+          when current != token) {
+        return _send(method, path, body: body, query: query);
+      }
       _expireSession(_messageOf(decoded));
     }
     if (authorized && response.statusCode == 403) onForbidden?.call();

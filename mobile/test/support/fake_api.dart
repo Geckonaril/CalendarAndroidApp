@@ -51,8 +51,13 @@ class FakeApi {
 
   final List<Map<String, dynamic>> announcements = [];
 
-  /// Oturumdaki kullanıcının rolü.
+  /// Oturumdaki kullanıcının rolü, adı ve parolası.
   String role = 'User';
+  String userName = 'Deniz Yılmaz';
+  String password = 'dogru-parola';
+
+  /// API'nin kabul ettiği token; parola değişince yenilenir.
+  String token = 'test-token';
 
   /// 401 yanıtındaki açıklama.
   String sessionMessage = 'Oturum süresi doldu. Lütfen yeniden giriş yapın.';
@@ -204,7 +209,7 @@ class FakeApi {
 
     if (!isAuthRequest &&
         (isSessionExpired ||
-            request.headers['Authorization'] != 'Bearer test-token')) {
+            request.headers['Authorization'] != 'Bearer $token')) {
       return _json({'message': sessionMessage}, 401);
     }
 
@@ -224,6 +229,13 @@ class FakeApi {
     return switch ((request.method, path)) {
       (_, '/auth/login') || (_, '/auth/register') => _login(request),
       ('GET', '/auth/me') => _json(_user),
+      ('POST', '/auth/refresh') => _newToken(),
+      ('PUT', '/account') => _rename(request),
+      ('PUT', '/account/password') => _changePassword(request),
+      ('POST', '/account/delete') =>
+        bodyOf(request)['password'] == password
+            ? http.Response('', 204)
+            : _json({'message': 'Parolanız hatalı.'}, 400),
       ('GET', '/calendars') => _json(calendars),
       ('POST', '/calendars') => _createCalendar(request),
       ('PUT', '/calendars/visibility') => _setVisibility(request),
@@ -247,7 +259,7 @@ class FakeApi {
 
   Map<String, dynamic> get _user => {
     'userId': 1,
-    'name': 'Deniz Yılmaz',
+    'name': userName,
     'email': 'deniz@example.test',
     'role': role,
   };
@@ -255,7 +267,26 @@ class FakeApi {
   http.Response _login(http.Request request) =>
       bodyOf(request)['password'] == 'yanlis-parola'
       ? _json({'message': 'E-posta veya parola hatalı.'}, 401)
-      : _json({..._user, 'token': 'test-token'});
+      : _json({..._user, 'token': token});
+
+  http.Response _newToken() {
+    token = 'yeni-token-${_nextId++}';
+    return _json({..._user, 'token': token});
+  }
+
+  http.Response _rename(http.Request request) {
+    userName = bodyOf(request)['name'] as String;
+    return _json(_user);
+  }
+
+  http.Response _changePassword(http.Request request) {
+    final body = bodyOf(request);
+    if (body['currentPassword'] != password) {
+      return _json({'message': 'Parolanız hatalı.'}, 400);
+    }
+    password = body['newPassword'] as String;
+    return _newToken();
+  }
 
   http.Response _handleAdmin(http.Request request, String path) {
     if (role != 'Admin') {
@@ -283,6 +314,9 @@ class FakeApi {
         users.firstWhere((u) => u['id'] == id)..addAll(bodyOf(request)),
       ),
       ('DELETE', ['users', _]) => _remove(users, id!),
+      ('POST', ['users', _, 'password-reset']) => _json({
+        'password': 'Gecici234567',
+      }),
       ('GET', ['categories']) => _json(categories),
       ('POST', ['categories']) => _add(categories, {
         ...bodyOf(request),
@@ -520,6 +554,7 @@ Future<SettingsController> pumpApp(
   WidgetTester tester,
   FakeApi api, {
   bool signedIn = true,
+  String? storedToken,
   FakeNotifications? notifications,
   Size size = const Size(411, 914),
   double textScale = 1,
@@ -532,7 +567,7 @@ Future<SettingsController> pumpApp(
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
   FlutterSecureStorage.setMockInitialValues({
-    if (signedIn) 'access_token': 'test-token',
+    if (signedIn) 'access_token': storedToken ?? api.token,
   });
   SharedPreferences.setMockInitialValues(preferences);
 

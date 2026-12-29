@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_scope.dart';
 import '../../models/admin_models.dart';
@@ -82,6 +83,34 @@ class _AdminUserScreenState extends State<AdminUserScreen> {
     );
   }
 
+  Future<void> _resetPassword() async {
+    final confirmed = await confirm(
+      context,
+      title: '$_name için parola sıfırlansın mı?',
+      message:
+          'Açık oturumları kapanır ve yalnızca vereceğin geçici '
+          'parolayla giriş yapabilir.',
+      action: 'Sıfırla',
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _isBusy = true);
+    String? password;
+    await runWithErrorMessage(context, () async {
+      password = await _admin.resetPassword(_user.user.id);
+    });
+    if (!mounted) return;
+    setState(() => _isBusy = false);
+
+    if (password case final value?) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _TemporaryPasswordDialog(password: value),
+      );
+    }
+  }
+
   Future<void> _delete() async {
     final confirmed = await confirm(
       context,
@@ -115,7 +144,7 @@ class _AdminUserScreenState extends State<AdminUserScreen> {
       body: ListView(
         padding: context.pagePadding(top: 8),
         children: [
-          _buildHeader(),
+          UserHeader(user: _user.user, isActive: _user.isActive),
           const SizedBox(height: 20),
           GroupCard(
             children: [
@@ -164,33 +193,6 @@ class _AdminUserScreenState extends State<AdminUserScreen> {
     );
   }
 
-  Widget _buildHeader() => Column(
-    children: [
-      UserAvatar(_user.user, radius: 36, isDimmed: !_user.isActive),
-      const SizedBox(height: 12),
-      Text(
-        _name,
-        textAlign: TextAlign.center,
-        style: context.text.headlineSmall,
-      ),
-      const SizedBox(height: 2),
-      SelectableText(
-        _user.user.email,
-        textAlign: TextAlign.center,
-        style: context.text.bodyMedium?.copyWith(color: context.colors.muted),
-      ),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        children: [
-          StatusBadge(_user.user.isAdmin ? 'Yönetici' : 'Kullanıcı'),
-          if (!_user.isActive)
-            StatusBadge('Askıda', color: context.scheme.error),
-        ],
-      ),
-    ],
-  );
-
   Widget _buildActions() => GroupCard(
     children: [
       SwitchListTile(
@@ -208,6 +210,12 @@ class _AdminUserScreenState extends State<AdminUserScreen> {
       ),
       ListTile(
         enabled: !_isBusy,
+        leading: const Icon(Icons.lock_reset_rounded),
+        title: const Text('Parolayı sıfırla'),
+        onTap: _resetPassword,
+      ),
+      ListTile(
+        enabled: !_isBusy,
         leading: Icon(
           Icons.delete_outline_rounded,
           color: context.scheme.error,
@@ -217,6 +225,45 @@ class _AdminUserScreenState extends State<AdminUserScreen> {
           style: TextStyle(color: context.scheme.error),
         ),
         onTap: _delete,
+      ),
+    ],
+  );
+}
+
+/// Geçici parola bir daha gösterilemez; kapatmadan kopyalanabilir.
+class _TemporaryPasswordDialog extends StatelessWidget {
+  final String password;
+
+  const _TemporaryPasswordDialog({required this.password});
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Geçici parola'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SelectableText(
+          password,
+          textAlign: TextAlign.center,
+          style: context.text.headlineSmall?.copyWith(letterSpacing: 1.5),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Bu parola bir daha gösterilmez. Kullanıcıya ilet ve giriş '
+          'yaptıktan sonra Hesabım ekranından değiştirmesini söyle.',
+          style: context.text.bodyMedium?.copyWith(height: 1.45),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Clipboard.setData(ClipboardData(text: password)),
+        child: const Text('Kopyala'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Tamam'),
       ),
     ],
   );
