@@ -30,6 +30,9 @@ class FormSheet extends StatelessWidget {
   final String title;
   final String submitLabel;
   final bool isSaving;
+
+  /// Geri alınamayan işlemlerde düğme kırmızı olur.
+  final bool isDestructive;
   final String? error;
   final VoidCallback onSubmit;
   final List<Widget> children;
@@ -40,6 +43,7 @@ class FormSheet extends StatelessWidget {
     required this.title,
     required this.submitLabel,
     required this.isSaving,
+    this.isDestructive = false,
     required this.error,
     required this.onSubmit,
     required this.children,
@@ -79,6 +83,7 @@ class FormSheet extends StatelessWidget {
                 SubmitButton(
                   label: submitLabel,
                   isBusy: isSaving,
+                  isDestructive: isDestructive,
                   onPressed: onSubmit,
                 ),
               ],

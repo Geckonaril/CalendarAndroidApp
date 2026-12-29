@@ -12,22 +12,27 @@ using Takvim.Api.Services;
 
 namespace Takvim.Api.Controllers;
 
+/// <summary>Kayıt, giriş ve oturum.</summary>
 [ApiController]
 [Route("api/auth")]
+[Produces("application/json")]
 public class AuthController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IPasswordHasher<AppUser> _hasher;
     private readonly JwtTokenService _tokens;
+    private readonly AccountService _account;
 
     public AuthController(
         AppDbContext db,
         IPasswordHasher<AppUser> hasher,
-        JwtTokenService tokens)
+        JwtTokenService tokens,
+        AccountService account)
     {
         _db = db;
         _hasher = hasher;
         _tokens = tokens;
+        _account = account;
     }
 
     /// <summary>
@@ -36,6 +41,10 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("register")]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<AuthResponse>> Register(
         RegisterRequest request)
     {
@@ -91,6 +100,10 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("login")]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<AuthResponse>> Login(
         LoginRequest request)
     {
@@ -144,29 +157,27 @@ public class AuthController : ControllerBase
     /// </summary>
     [Authorize]
     [HttpGet("me")]
-    public async Task<IActionResult> Me()
+    [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<UserResponse>> Me()
     {
-        var userId = User.GetUserId();
+        // Hesabın varlığı token doğrulanırken denetlendi.
+        return Ok(UserResponse.From(
+            await _account.FindAsync(User.GetUserId())));
+    }
 
-        var user = await _db.Users
-            .AsNoTracking()
-            .Where(x => x.Id == userId)
-            .Select(x => new
-            {
-                userId = x.Id,
-                name = x.Name,
-                email = x.Email,
-                role = x.Role
-            })
-            .FirstOrDefaultAsync();
-
-        if (user is null)
-            return Unauthorized(new
-            {
-                message = "Hesap bulunamadı. Lütfen yeniden giriş yapın."
-            });
-
-        return Ok(user);
+    /// <summary>
+    /// Geçerli oturum için süresi baştan başlayan yeni bir JWT döner.
+    /// Uygulama düzenli kullanıldıkça oturum kapanmaz.
+    /// </summary>
+    [Authorize]
+    [HttpPost("refresh")]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<AuthResponse>> Refresh()
+    {
+        return Ok(_tokens.CreateToken(
+            await _account.FindAsync(User.GetUserId())));
     }
 
     /// <summary>Yalnızca Admin rolündeki kullanıcılar erişebilir.</summary>

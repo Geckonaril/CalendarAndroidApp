@@ -1,267 +1,138 @@
+# Takvim+
 
-# Takvim Mobil Uygulaması
+BLM4587 Mobil Uygulama Geliştirme I (Flutter) dönem projesi.
 
-BLM4587 - Mobil Uygulama Geliştirme Dönem Projesi
+Xiaomi Takvim'den esinlenen, Flutter ile geliştirilmiş Android takvim
+uygulaması ve onun ASP.NET Core Web API'si. Kullanıcılar etkinliklerini
+farklı takvim görünümlerinde yönetir, arar ve başlamadan önce bildirim
+alır; yöneticiler kullanıcıları ve ortak içeriği uygulamadan yönetir.
 
-## Proje Hakkında
+| Ay | Hafta | Ajanda | Etkinlik formu |
+|---|---|---|---|
+| ![Ay görünümü](docs/images/ay.png) | ![Hafta görünümü](docs/images/hafta.png) | ![Ajanda](docs/images/ajanda.png) | ![Etkinlik formu](docs/images/form.png) |
 
-Xiaomi Takvim uygulamasından esinlenen,
-Flutter ile geliştirilen Android takvim uygulaması.
+| Hatırlatıcılar | Arama | Yönetim | Hesabım |
+|---|---|---|---|
+| ![Hatırlatıcılar](docs/images/hatirlaticilar.png) | ![Arama](docs/images/arama.png) | ![Yönetim](docs/images/yonetim.png) | ![Hesabım](docs/images/hesap.png) |
 
-Kullanıcılar etkinliklerini gün, hafta, ay, yıl ve ajanda
-görünümlerinde takip edebilir; birden çok takvim ve kategoriyle
-düzenleyebilir, tekrarlayan etkinlikler oluşturabilir, etkinliklerinde
-arama yapabilir ve başlamadan önce bildirim alabilir. Yöneticiler
-kullanıcıları, hazır kategorileri ve duyuruları uygulamadan yönetir.
+![Yatay ekranda ay görünümü](docs/images/yatay.png)
 
-## Kullanılan Teknolojiler
+## Özellikler
 
-- Flutter / Dart
-- ASP.NET Core Web API (.NET 10)
-- PostgreSQL
-- Entity Framework Core
-- Swagger / OpenAPI
-- Flutter paketleri: `http`, `table_calendar`, `intl`,
-  `flutter_secure_storage`, `shared_preferences`,
-  `flutter_local_notifications`
+- **Görünümler:** ay, hafta, 3 gün, gün, ajanda ve yıl; tablet ve yatay ekranda yan yana yerleşim
+- **Etkinlikler:** oluşturma, düzenleme, sürükleyerek taşıma, geri alınabilir silme, tekrar kuralları
+- **Takvim ve kategoriler:** birden çok takvim, renkler, hazır ve kişisel kategoriler
+- **Hatırlatıcılar:** uygulama kapalıyken de gelen, ertelenebilen bildirimler
+- **Arama ve filtreleme:** metin, tarih, takvim, kategori, hatırlatıcı ve tekrar ölçütleri
+- **Hesap:** kayıt, giriş, ad ve parola değiştirme, hesabı silme
+- **Yönetim:** kullanıcılar, hazır kategoriler ve duyurular (yalnızca Admin rolü)
+- Türkçe arayüz, açık ve koyu tema, resmî tatiller
 
-## Klasör Yapısı
+## Kurulum
 
-- mobile/ : Flutter mobil uygulaması
-- api/ : ASP.NET Core Web API
-- api.Tests/ : API birim testleri (xUnit)
-- scripts/ : API'yi ve telefon bağlantısını başlatan betikler
+Sıfırdan kurulum, telefonda çalıştırma ve sık karşılaşılan sorunlar:
+**[docs/KURULUM.md](docs/KURULUM.md)**
 
-## API'yi Çalıştırma
+Kurulum bir kez yapıldıktan sonra:
 
-Veritabanı bağlantısı ve JWT ayarları `dotnet user-secrets` ile
-saklanır (`ConnectionStrings:DefaultConnection`, `Jwt:Key`,
-`Jwt:Issuer`, `Jwt:Audience`).
+```powershell
+# 1. terminal: API (http://localhost:5080)
+powershell -ExecutionPolicy Bypass -File scripts/start-api.ps1
 
-Depo ana dizininde:
+# 2. terminal: telefon USB ile bağlıyken uygulama
+cd mobile
+flutter run --release
+```
 
-    powershell -ExecutionPolicy Bypass -File scripts/start-api.ps1
+## Mimari
 
-veya betik kullanmadan:
+```mermaid
+flowchart LR
+    subgraph Telefon
+        UI[Flutter ekranları] --> S[Store'lar ve denetleyiciler]
+        S --> C[ApiClient]
+        S --> N[Android bildirimleri]
+    end
+    C -- "HTTP, JSON ve JWT" --> A
+    subgraph Sunucu
+        A[Controller'lar] --> V[Servisler]
+        V --> E[Entity Framework Core]
+    end
+    E --> P[(PostgreSQL)]
+```
 
-    dotnet run --project api/Takvim.Api.csproj --urls http://localhost:5080
+- **API:** controller'lar yalnızca HTTP ile ilgilenir, iş kuralları servislerdedir. Tekrarlayan seriler tek kayıt olarak saklanır, istenen aralıkta tekrarlarına ayrılır.
+- **Mobil:** `CalendarStore` etkinlikleri ay ay önbelleğe alır, ekranlar onu dinler. Bütün istekler `ApiClient` içinden geçer; oturum ve bağlantı hataları tek yerde yönetilir.
+- **Güvenlik:** parolalar karma olarak saklanır. Rol ve hesap durumu her istekte veritabanından denetlenir; açıkça izin verilmeyen her uç nokta giriş ister.
 
-Geliştirme ortamında bekleyen migration'lar API açılırken
-kendiliğinden uygulanır.
+Geliştirme ortamında telefon, USB üzerinden bilgisayardaki API'ye
+şifresiz HTTP ile bağlanır. İnternete açık bir kurulumda HTTPS
+kullanılmalıdır.
 
-İlk yöneticiyi belirlemek için hesabı uygulamadan oluşturup e-postasını
-ayarlara ekleyin ve API'yi yeniden başlatın; sonraki yöneticiler
-uygulamadaki Yönetim ekranından atanır:
+### Veritabanı
 
-    dotnet user-secrets set "Admin:Email" "ornek@takvim.com" --project api
+```mermaid
+erDiagram
+    Users ||--o{ Calendars : "sahibidir"
+    Users |o--o{ Categories : "kişisel kategoriler"
+    Calendars ||--o{ Events : "içerir"
+    Categories |o--o{ Events : "gruplar"
+    Events ||--o{ Reminders : "hatırlatıcıları"
+    Events |o--o{ Events : "seriden ayrılan"
+    Announcements
+```
 
-- API kontrol adresi: http://localhost:5080/api/health
-- Swagger arayüzü: http://localhost:5080/swagger
+## Teknolojiler
 
-Yeni migration oluşturmak için:
+| Katman | Kullanılanlar |
+|---|---|
+| Mobil | Flutter, Dart; `http`, `table_calendar`, `intl`, `flutter_secure_storage`, `shared_preferences`, `flutter_local_notifications` |
+| API | ASP.NET Core Web API (.NET 10), JWT, Swagger / OpenAPI |
+| Veri | PostgreSQL, Entity Framework Core |
+| Test | `flutter_test`, xUnit |
 
-    dotnet tool restore
-    dotnet ef migrations add <Ad> --project api
+## Klasör yapısı
 
-## Mobil Uygulamayı Çalıştırma
-
-1. Telefonu USB hata ayıklama açıkken bağlayın.
-2. `adb reverse tcp:5080 tcp:5080` ile telefonu bilgisayardaki API'ye yönlendirin.
-3. mobile klasöründe `flutter pub get` ve `flutter run` komutlarını çalıştırın.
-
-API başka bir adresteyse kod değiştirmeden verilebilir:
-
-    flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5080/api
+| Klasör | İçerik |
+|---|---|
+| `mobile/` | Flutter uygulaması ([ayrıntı](mobile/README.md)) |
+| `api/` | Web API |
+| `api.Tests/` | API birim testleri |
+| `scripts/` | API'yi başlatma, telefon bağlantısı ve örnek veri betikleri |
+| `docs/` | Belgeler ve ekran görüntüleri |
 
 ## Testler
 
-    dotnet test api.Tests
-    cd mobile
-    flutter analyze
-    flutter test
+```powershell
+dotnet test api.Tests
 
-## 1. Hafta Çalışmaları
+cd mobile
+flutter analyze
+flutter test
+```
 
-- Flutter ve Android geliştirme ortamı kuruldu.
-- Gerçek Android telefonda uygulama çalıştırıldı.
-- Hot Reload test edildi.
-- Flutter başlangıç ekranı oluşturuldu.
-- ASP.NET Core Web API projesi oluşturuldu.
-- API health endpoint'i yazıldı ve test edildi.
+Arayüz testleri gerçek API yerine bellekte çalışan bir sahte sunucu
+kullanır; API veya veritabanı gerekmez. Bütün ekranlar sekiz farklı
+boyutta, normal ve büyük yazıyla taşmaya karşı denetlenir.
 
-### Hafta 2 — Veritabanı ve Takvim Arayüzü
+## Belgeler
 
-- PostgreSQL üzerinde `takvim_flutter` veritabanı oluşturuldu.
-- Entity Framework Core ve Npgsql entegrasyonu yapıldı.
-- Users, Calendars, Events, Categories ve Reminders tabloları modellendi.
-- Tablolar arasındaki bire-çok ilişkiler tanımlandı.
-- `InitialCreate` migration oluşturuldu ve veritabanına uygulandı.
-- Flutter aylık takvim ekranı geliştirildi.
-- Aylar arasında geçiş ve bugüne dönme özellikleri eklendi.
-- Gün Detayı ekranı oluşturuldu.
-- `Navigator.push` ve `Navigator.pop` ile ekranlar arası gezinme sağlandı.
-- Gerçek Android cihaz üzerinde ekran testleri gerçekleştirildi.
+- [Kurulum](docs/KURULUM.md)
+- [API uç noktaları](docs/API.md) (API açıkken Swagger: http://localhost:5080/swagger)
+- [Haftalık çalışmalar](docs/HAFTALIK-CALISMALAR.md)
 
-### Hafta 3 — Kullanıcı Kimlik Doğrulama ve Yetkilendirme
+| Hafta | Konu |
+|---|---|
+| 1 | Geliştirme ortamı, proje iskeletleri |
+| 2 | Veritabanı tasarımı, migration, aylık takvim |
+| 3 | Kayıt, giriş, JWT ve roller |
+| 4 | Etkinlik CRUD uç noktaları ve ekranları |
+| 5 | Takvim görünümleri, takvim ve kategori yönetimi |
+| 6 | Arama, hatırlatıcılar ve bildirimler |
+| 7 | Yönetici ekranları ve erişim güvenliği |
+| 8 | Ekran uyumu, hata durumları ve performans |
+| 9 | Son testler, belgeler ve final |
 
-- ASP.NET Core Web API üzerinde kullanıcı kayıt ve giriş endpoint'leri geliştirildi.
-- Kullanıcı parolalarının güvenli şekilde hashlenerek PostgreSQL veritabanında saklanması sağlandı.
-- JWT tabanlı kimlik doğrulama sistemi oluşturuldu.
-- `User` ve `Admin` rolleri tanımlandı; rol bazlı API erişim kontrolleri uygulandı.
-- API üzerinden `401 Unauthorized`, `403 Forbidden` ve `200 OK` yanıtlarıyla yetkilendirme testleri gerçekleştirildi.
-- Flutter tarafında Takvim+ tasarımına uygun giriş ve kayıt ekranları geliştirildi.
-- Form doğrulamaları eklenerek hatalı e-posta ve parola girişleri kontrol edildi.
-- Flutter ile Web API arasında HTTP üzerinden kayıt ve giriş entegrasyonu sağlandı.
-- JWT bilgilerinin `flutter_secure_storage` kullanılarak güvenli biçimde saklanması ve oturumun korunması sağlandı.
-- Kullanıcı çıkış yapma özelliği eklendi.
-- Gerçek Android cihaz üzerinde kayıt, giriş ve rol yetkilendirme işlemleri test edildi.
+## Geliştiren
 
-### Hafta 4 — Etkinlik Yönetimi (CRUD)
-
-- `api/events` altında JWT ile korunan RESTful CRUD uç noktaları geliştirildi:
-
-  | Metot | Uç nokta | Açıklama |
-  |---|---|---|
-  | GET | `/api/events?from=&to=` | Tarih aralığıyla kesişen etkinlikleri listeler |
-  | GET | `/api/events/{id}` | Tek etkinliği getirir |
-  | POST | `/api/events` | Yeni etkinlik oluşturur (`201 Created`) |
-  | PUT | `/api/events/{id}` | Etkinliği günceller |
-  | DELETE | `/api/events/{id}` | Etkinliği siler (`204 No Content`) |
-
-- Her kullanıcı yalnızca kendi takvimlerindeki etkinliklere erişebilir; başka kullanıcıya ait kayıtlar için `404` döner.
-- Takvim belirtilmeden oluşturulan etkinlikler kullanıcının varsayılan "Kişisel" takvimine eklenir (takvim yoksa otomatik oluşturulur).
-- Başlık, uzunluk ve bitiş zamanının başlangıçtan önce olmaması gibi doğrulamalar eklendi; tarihler PostgreSQL'de UTC olarak saklanır.
-- Swagger arayüzü eklendi (`http://localhost:5080/swagger`). "Authorize" düğmesiyle JWT girilerek korumalı uç noktalar test edilebilir. Örnek istekler `api/Takvim.Api.http` dosyasındadır.
-- Flutter tarafında `EventService` ile API'ye bağlanan etkinlik oluşturma, listeleme, güncelleme ve silme işlemleri uygulandı.
-- Etkinlik formu (başlık, tüm gün, başlangıç/bitiş tarih-saat, konum, açıklama) ve form doğrulamaları eklendi.
-- Aylık takvimde etkinlik olan günlerin altında renkli noktalar gösterilir; seçilen gün kartında günün etkinlik özeti yer alır.
-- Gün Detayı ekranında günün etkinlikleri listelenir; dokunarak düzenleme, sola kaydırarak silme (onaylı) yapılabilir.
-- Tarih ve saat seçicileri Türkçe yerelleştirildi (`flutter_localizations`, `intl`).
-- Oturum süresi dolduğunda kullanıcı giriş ekranına yönlendirilir.
-
-### Hafta 5 — Takvim Görünümleri ve Takvim Yönetimi
-
-**Web API**
-
-- Takvim ve kategori yönetimi için yeni uç noktalar geliştirildi:
-
-  | Metot | Uç nokta | Açıklama |
-  |---|---|---|
-  | GET, POST | `/api/calendars` | Takvimleri listeler / yeni takvim oluşturur |
-  | GET, PUT, DELETE | `/api/calendars/{id}` | Tek takvimi getirir, günceller, siler |
-  | PUT | `/api/calendars/visibility` | Gösterilecek takvimleri belirler |
-  | GET, POST | `/api/categories` | Hazır ve kişisel kategorileri listeler / kategori oluşturur |
-  | GET, PUT, DELETE | `/api/categories/{id}` | Tek kategoriyi getirir, günceller, siler |
-
-- Her kullanıcının tek bir varsayılan takvimi vardır; bu kural veritabanında koşullu tekil index ile korunur.
-- On hazır kategori eklendi; kullanıcılar kendi kategorilerini renk ve simgeyle oluşturabilir.
-- Etkinliklere özel renk ve tekrar kuralı eklendi (gün, hafta, ay, yıl; aralık, haftanın günleri, bitiş tarihi).
-- Tekrarlayan etkinliklerde değişiklik ve silme "yalnızca bu", "bu ve sonrakiler" veya "tümü" için yapılabilir (`?scope=This|Following|All&occurrenceDate=`).
-- `AddCalendarManagement` migration'ı beş tabloluk yapıyı korur ve mevcut verileri yeni alanlara taşır.
-- Tüm hatalar aynı biçimde (`{ "message": "..." }`) ve Türkçe döner; açıklamalar Swagger belgesine aktarılır.
-- Tekrar hesaplaması için xUnit birim testleri yazıldı.
-
-**Flutter**
-
-- Arayüz ortak bir tasarım sistemiyle yenilendi; açık ve koyu tema, uygulama simgesi ve açılış ekranı eklendi.
-- **Hafta, 3 gün ve gün görünümleri:** saat ızgarası, çakışan etkinliklerin yan yana dizilmesi, tüm gün şeridi, "şu an" çizgisi, iki parmakla yakınlaştırma.
-- **Ay görünümü:** ızgara yukarı kaydırınca haftaya toplanır, aşağı çekince etkinlik başlıklı tam ekrana açılır.
-- **Ajanda ve yıl görünümleri** ile hızlı tarih seçimi için mini takvim (`table_calendar`) eklendi.
-- Boş saate dokunarak etkinlik ekleme, basılı tutup sürükleyerek taşıma ve geri alınabilir silme geliştirildi.
-- Takvimler yan menüden tek dokunuşla gösterilip gizlenir veya yalnızca biri gösterilir; oluşturma, düzenleme, varsayılan yapma ve silme ekranları eklendi.
-- Türkiye'nin resmî tatilleri gösterilir; 2027–2032 dini bayram tarihleri Diyanet İşleri Başkanlığı'nın yayımladığı listelerden alınmıştır.
-- Ayarlar: tema, açılış görünümü, haftanın ilk günü, hafta numaraları, resmî tatiller ve varsayılan etkinlik süresi.
-- Sahte API ile çalışan arayüz testleri ve yerleşim/tarih birim testleri yazıldı.
-
-### Hafta 6 — Arama, Hatırlatıcılar ve Bildirimler
-
-**Web API**
-
-- Arama ve hatırlatıcı yönetimi için yeni uç noktalar geliştirildi:
-
-  | Metot | Uç nokta | Açıklama |
-  |---|---|---|
-  | GET | `/api/events/search` | Etkinliklerde arar, filtreler ve sayfalar |
-  | GET | `/api/reminders?from=&to=` | Aralıkta gerçekleşecek hatırlatmaları kesin zamanlarıyla listeler |
-  | GET, POST | `/api/events/{id}/reminders` | Etkinliğin hatırlatıcılarını listeler / hatırlatıcı ekler |
-  | GET, PUT, DELETE | `/api/reminders/{id}` | Tek hatırlatıcıyı getirir, değiştirir (açma/kapatma dahil), siler |
-
-- Arama; metin, takvim, kategori, tarih aralığı, hatırlatıcı ve tekrar ölçütlerini birlikte uygular. Türkçe karakterler ve büyük/küçük harf fark etmez ("ogrenci" araması "Öğrenci" kaydını bulur). Seriler tek kayıt olarak, en yakın tekrarlarıyla döner.
-- Hatırlatıcı zamanı sabit bir an yerine "başlangıçtan kaç dakika önce" olarak tutulur; böylece serinin her tekrarında geçerlidir ve etkinlik taşınınca kendiliğinden doğru kalır. `AddRelativeReminders` migration'ı eski kayıtları yeni biçime çevirir.
-- Etkinlik kaydedilirken hatırlatıcılar da aynı istekte (`reminders`) gönderilebilir. "Yalnızca bu" veya "bu ve sonrakiler" ile ayrılan etkinlikler serinin hatırlatıcılarını taşır.
-- Tarih ve saat doğrulamaları genişletildi: desteklenen yıl aralığı, en uzun etkinlik süresi (bir yıl), ters veya çok uzun sorgu aralıkları, hatırlatma sınırları (en fazla 4 hafta önce, etkinlik başına 5 adet) ve geçersiz parametreler için Türkçe mesajlar.
-
-**Flutter**
-
-- **Etkinliklerim ekranı:** kullanıcının tüm etkinlikleri yaklaşan/geçmiş olarak listelenir; yazdıkça arama, tarih, takvim ve kategori filtreleri, kaydırdıkça yüklenen sayfalar.
-- **Bildirim sistemi:** hatırlatıcılar telefonda tam zamanlı alarm olarak kurulur; uygulama kapalıyken, internet yokken ve telefon yeniden başladıktan sonra da gelir. Bildirime dokununca etkinlik açılır, "10 dk ertele" düğmesiyle ertelenir.
-- Etkinlikler her değiştiğinde telefondaki bildirimler API ile eşitlenir (önümüzdeki 60 gün, en fazla 200 bildirim); çıkış yapılınca kaldırılır.
-- Etkinlik formuna hazır ve özel hatırlatıcılar eklendi; tüm gün etkinliklerinde "1 gün önce 09:00" gibi saatli seçenekler sunulur.
-- **Hatırlatıcılar ekranı:** yaklaşan hatırlatmalar listelenir, tek dokunuşla kapatılıp açılır.
-- Formda bitişin başlangıçtan önce olması, çok uzun süre ve tekrar aralığını aşan etkinlikler engellenir; aynı saatte başka etkinlik varsa veya tarih geçmişse bilgi verilir.
-- Ayarlar: bildirimleri açma/kapatma, varsayılan hatırlatıcılar ve deneme bildirimi.
-
-> Xiaomi, Huawei gibi bazı telefonlar arka plandaki uygulamaları kısıtlar. Bildirim gelmiyorsa telefonun ayarlarında Takvim+ için otomatik başlatma açılmalı ve pil kısıtlaması kaldırılmalıdır.
-
-### Hafta 7 — Yönetici Ekranları ve Erişim Güvenliği
-
-**Web API**
-
-- Yalnızca `Admin` rolünün erişebildiği uç noktalar geliştirildi; diğer kullanıcılar `403`, giriş yapmayanlar `401` alır:
-
-  | Metot | Uç nokta | Açıklama |
-  |---|---|---|
-  | GET | `/api/admin/stats` | Kullanıcı ve içerik sayılarının özeti |
-  | GET | `/api/admin/users?q=&role=&isActive=` | Kullanıcıları arar, filtreler ve sayfalar |
-  | GET, DELETE | `/api/admin/users/{id}` | Kullanıcı bilgisi / hesabı verileriyle siler |
-  | PUT | `/api/admin/users/{id}/role` | Yönetici yapar veya yetkisini alır |
-  | PUT | `/api/admin/users/{id}/status` | Hesabı askıya alır veya yeniden açar |
-  | GET, POST, PUT, DELETE | `/api/admin/categories` | Herkese açık hazır kategorileri yönetir |
-  | GET, POST, PUT, DELETE | `/api/admin/announcements` | Duyuruları yönetir |
-  | GET | `/api/announcements` | Kullanıcıya gösterilecek duyurular |
-
-- **Güncel yetki denetimi:** JWT iki saat geçerli olduğu için rol ve hesap durumu her istekte veritabanından okunur. Yetkisi alınan, askıya alınan veya silinen kullanıcının erişimi hemen kesilir.
-- **Varsayılan olarak kapalı erişim:** özellikle açık bırakılmayan her uç nokta giriş ister. Birim testleri, yeni eklenen bir yönetici adresinde rol denetiminin unutulmasını yakalar.
-- Yönetici kendi yetkisini alamaz, hesabını askıya alamaz veya silemez; işlemler sıraya alındığı için sistem yöneticisiz kalmaz.
-- Giriş ve kayıt istekleri IP adresi başına dakikada 10 ile sınırlandı (`Auth:AttemptsPerMinute`); aşılınca `429` döner.
-- Kişisel gizlilik için yöneticiler etkinliklerin içeriğini değil, yalnızca sayılarını görür.
-- `AddUserManagement` migration'ı hesap durumunu, son giriş zamanını ve `Announcements` tablosunu ekler.
-
-**Flutter**
-
-- Yan menüde yalnızca yöneticilere görünen **Yönetim** bölümü: özet sayılar ve yönetim ekranları.
-- **Kullanıcılar:** arama, rol ve durum filtresi; ayrıntı ekranından yönetici yapma, askıya alma ve silme. Etkisi büyük işlemler onay ister.
-- **Hazır kategoriler:** ekleme, düzenleme ve silme; değişiklik tüm kullanıcılara yansır.
-- **Duyurular:** başlık, metin ve isteğe bağlı bitiş günüyle yayınlanır; kullanıcıların takviminin üstünde görünür ve kapatılabilir.
-- Oturum kesildiğinde nedeni (süre dolması, askıya alma, silinme) gösterilir; yetkisi alınan yöneticinin açık yönetim ekranları kapanır.
-- Oturum hatalarının yönetimi `ApiClient` içinde, sayfalı listelerin davranışı `PagedSearch` içinde toplandı.
-
-### Hafta 8 — Ekran Uyumu, Hata Durumları ve Performans
-
-**Ekran boyutları**
-
-- Geniş ve yatay ekranlarda (tablet, katlanabilir, döndürülmüş telefon) alt çubuğun yerini yan çubuk alır; takvim alanı kapanmaz.
-- Geniş ekranda ay görünümü ile seçili günün etkinlikleri yan yana gösterilir; yer varsa ızgarada etkinlik başlıkları da yazılır.
-- Form ve listeler geniş ekranda okunur genişlikte ortalanır.
-- Tüm ekranlar 8 boyutta, normal ve büyük yazıyla otomatik testle açılır; taşma olursa test başarısız olur.
-
-**Bağlantı ve hata durumları**
-
-- Bağlantı kopunca uygulama artan aralıklarla kendiliğinden yeniden dener; geri gelince takvim yenilenir. Açılışta API yoksa da aynı şekilde beklenir.
-- Bozuk veya yarım yanıtlar uygulamayı kilitlemez, açıklama gösterilir.
-- Kaydetme yanıtı gecikirse kullanıcı, aynı kaydı iki kez oluşturmaması için uyarılır ve takvim sunucudaki gerçek durumla yenilenir.
-- Veritabanına ulaşılamadığında API `503` ve açıklayıcı mesaj döner.
-
-**Performans** (10.000 etkinlik ve 300 seri içeren test kullanıcısıyla)
-
-  | Ölçüm | Önce | Sonra |
-  |---|---|---|
-  | 3 aylık etkinlik listesinin aktarım boyutu | 13,0 MB | 0,5 MB |
-  | Hatırlatma listesinin aktarım boyutu | 3,8 MB | 0,2 MB |
-  | Uygulamada bir yılın günlerini hazırlama (6.000 etkinlik) | 2,2 sn | 0,2 sn |
-
-- API yanıtları sıkıştırılır; arama, bu veri miktarında yaklaşık 0,1 saniyede tamamlanır.
-- Uygulama etkinlikleri güne göre dizinler; her gün için ayın tamamı taranmaz.
-- Mobil ölçümler bilgisayarda, geliştirme derlemesiyle yapılmıştır; telefondaki süreler farklı olabilir.
-
-**Sonraki Hafta:** Son testler, eksik işlevlerin tamamlanması, kurulum belgelerinin gözden geçirilmesi ve final gösterimi.
+Serhat Burak Özbakır ([@Geckonaril](https://github.com/Geckonaril))

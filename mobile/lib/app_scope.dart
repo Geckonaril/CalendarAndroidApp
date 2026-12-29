@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'models/app_user.dart';
 import 'services/admin_service.dart';
+import 'services/auth_service.dart';
 import 'state/announcement_store.dart';
 import 'state/calendar_store.dart';
 import 'state/reminder_store.dart';
@@ -17,8 +18,13 @@ class AppScope extends InheritedWidget {
   final ReminderStore reminders;
   final AnnouncementStore announcements;
   final AdminService admin;
+  final AuthService auth;
   final AppUser? user;
-  final Future<void> Function() logout;
+
+  /// Kullanıcı adını değiştirdiğinde çağrılır.
+  final ValueChanged<AppUser> onUserChanged;
+
+  final Future<void> Function({bool isAccountDeleted}) logout;
 
   const AppScope({
     super.key,
@@ -27,7 +33,9 @@ class AppScope extends InheritedWidget {
     required this.reminders,
     required this.announcements,
     required this.admin,
+    required this.auth,
     required this.user,
+    required this.onUserChanged,
     required this.logout,
     required super.child,
   });

@@ -1,17 +1,29 @@
-# takvim_mobile
+# Takvim+ mobil uygulaması
 
-A new Flutter project.
+Kurulum ve çalıştırma: [docs/KURULUM.md](../docs/KURULUM.md)
 
-## Getting Started
+## `lib/` klasörü
 
-This project is a starting point for a Flutter application.
+| Klasör | İçerik |
+|---|---|
+| `screens/` | Sayfalar; yönetim ekranları `screens/admin/` içinde |
+| `views/` | Takvim görünümleri: ay, saat ızgarası, ajanda |
+| `widgets/` | Ortak bileşenler ve formlar |
+| `state/` | Ekranların dinlediği store ve denetleyiciler |
+| `services/` | API istemcisi ve uç noktalar |
+| `notifications/` | Hatırlatıcıların Android bildirimleri |
+| `models/` | Veri modelleri |
+| `theme/`, `utils/`, `data/` | Tema, tarih ve yerleşim yardımcıları, resmî tatiller |
 
-A few resources to get you started if this is your first Flutter project:
+`app.dart` servisleri kurar ve oturumu izler; ekranlar bunlara
+`AppScope.of(context)` ile ulaşır.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Testler
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```powershell
+flutter analyze
+flutter test
+```
+
+`test/support/fake_api.dart`, gerçek API'nin yerine geçen bellek içi
+sunucudur.

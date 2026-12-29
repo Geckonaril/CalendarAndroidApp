@@ -20,6 +20,12 @@ public class AppUser
     /// </summary>
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// Parola değiştikçe artar. Eski sürümle verilmiş tokenlar
+    /// geçersiz sayılır.
+    /// </summary>
+    public int TokenVersion { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     /// <summary>Son başarılı giriş; bu bilgi eklenmeden öncekilerde boştur.</summary>

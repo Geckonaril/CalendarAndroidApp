@@ -66,6 +66,7 @@ builder.Services.AddScoped<CalendarService>();
 builder.Services.AddScoped<EventService>();
 builder.Services.AddScoped<EventSearchService>();
 builder.Services.AddScoped<ReminderService>();
+builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<AdminUserService>();
 builder.Services.AddScoped<AnnouncementService>();
 builder.Services.AddScoped<SessionEvents>();

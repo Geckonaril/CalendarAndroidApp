@@ -82,6 +82,21 @@ public class AdminUsersController : ControllerBase
     }
 
     /// <summary>
+    /// Kullanıcının parolasını rastgele bir geçici parolayla değiştirir
+    /// ve açık oturumlarını kapatır. Parola yalnızca bu yanıtta görünür.
+    /// </summary>
+    [HttpPost("{id:int}/password-reset")]
+    [ProducesResponseType<TemporaryPasswordResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<TemporaryPasswordResponse>> ResetPassword(
+        int id)
+    {
+        return Ok(new TemporaryPasswordResponse(
+            await _users.ResetPasswordAsync(User.GetUserId(), id)));
+    }
+
+    /// <summary>
     /// Hesabı tüm takvim, etkinlik ve kategorileriyle kalıcı olarak siler.
     /// </summary>
     [HttpDelete("{id:int}")]
