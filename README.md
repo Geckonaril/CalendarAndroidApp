@@ -6,7 +6,7 @@ Xiaomi Takvim'den esinlenen, Flutter ile geliştirilmiş Android takvim
 uygulaması ve onun ASP.NET Core Web API'si. Kullanıcılar etkinliklerini
 farklı takvim görünümlerinde yönetir, arar ve başlamadan önce bildirim
 alır; yöneticiler kullanıcıları ve ortak içeriği uygulamadan yönetir.
-
+Ders için haftalık geliştirme videoları: https://drive.google.com/drive/folders/19GsBbYIm1gErieT8aFQSJpdvFgiPk8Yr
 | Ay | Hafta | Ajanda | Etkinlik formu |
 |---|---|---|---|
 | ![Ay görünümü](docs/images/ay.png) | ![Hafta görünümü](docs/images/hafta.png) | ![Ajanda](docs/images/ajanda.png) | ![Etkinlik formu](docs/images/form.png) |
